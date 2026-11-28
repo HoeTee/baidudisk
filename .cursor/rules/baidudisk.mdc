@@ -1,0 +1,6 @@
+---
+description: 指向本仓库的规格与工作约定
+alwaysApply: true
+---
+
+产品范围、指标和验收以 `docs/SPEC.md` 为准。工作约定以 `AGENTS.md` 为准。本文件只指向这两份约定，不增加要求。
