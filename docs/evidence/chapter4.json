@@ -1,0 +1,169 @@
+{
+  "base_url": "http://127.0.0.1:8086",
+  "accounts": {
+    "admin": "foundation-admin",
+    "a": "user-a",
+    "b": "user-b"
+  },
+  "checks": {
+    "config_version": {
+      "result": "pass",
+      "http": 200,
+      "version": "0.10.1"
+    },
+    "binary_log_identity": {
+      "result": "pass"
+    },
+    "astryx_shell": {
+      "result": "pass",
+      "http": 200
+    },
+    "setup_admin": {
+      "result": "pass",
+      "http": 201,
+      "body": {
+        "created": true
+      }
+    },
+    "admin_login": {
+      "result": "pass",
+      "http": 200
+    },
+    "create_user-a": {
+      "result": "pass",
+      "http": 201,
+      "error": null
+    },
+    "create_user-b": {
+      "result": "pass",
+      "http": 201,
+      "error": null
+    },
+    "reject_bad_password": {
+      "result": "pass",
+      "http": 403,
+      "error_type": "AccessDenied"
+    },
+    "reject_unknown_user": {
+      "result": "pass",
+      "http": 403,
+      "error_type": "AccessDenied",
+      "same_error_type_as_bad_password": true
+    },
+    "login_a": {
+      "result": "pass",
+      "http": 200
+    },
+    "login_b": {
+      "result": "pass",
+      "http": 200
+    },
+    "me_without_token": {
+      "result": "pass",
+      "http": 401,
+      "error_type": "Unauthorized"
+    },
+    "me_as_b": {
+      "result": "pass",
+      "http": 200
+    },
+    "admin_create_as_user_b": {
+      "result": "pass",
+      "http": 403,
+      "error_type": "Forbidden"
+    },
+    "admin_create_anonymous": {
+      "result": "pass",
+      "http": 401,
+      "error_type": "Unauthorized"
+    },
+    "files_list_requires_folder": {
+      "result": "pass",
+      "http": 400,
+      "error_type": "InvalidInput"
+    },
+    "anonymous_list_private_folder": {
+      "result": "pass",
+      "http": 401,
+      "error_type": "Unauthorized",
+      "body_len": 117
+    },
+    "upload_as_b": {
+      "result": "pass",
+      "http": 201,
+      "size": 38,
+      "created_by_matches": true
+    },
+    "object_in_minio": {
+      "result": "pass",
+      "new_object_count": 1,
+      "object_key": "d7/d77b63a54bfe2283e58d65fa486f09047c269e1e5d6975dc9efeeb7d68d55af9.blob",
+      "content_hash": "d77b63a54bfe2283e58d65fa486f09047c269e1e5d6975dc9efeeb7d68d55af9",
+      "plaintext_inside_object": true
+    },
+    "download_as_b": {
+      "result": "pass",
+      "http": 200,
+      "sha256": "ab0abaad5ac67c1c7e3389e5b75d258b1225f357f2350cbddf46c0371485f890",
+      "content_type": "text/plain"
+    },
+    "db_owner_is_b": {
+      "result": "pass",
+      "row": "user-b true"
+    },
+    "a_does_not_see_b_file": {
+      "result": "pass",
+      "http": 200,
+      "names": []
+    },
+    "a_cannot_list_b_folder": {
+      "result": "pass",
+      "http": 404,
+      "error_type": "NotFound"
+    },
+    "a_download_rejected": {
+      "result": "pass",
+      "http": 404,
+      "content_type": "application/json",
+      "error_type": "NotFound",
+      "body_equals_file": false
+    },
+    "anonymous_download_rejected": {
+      "result": "pass",
+      "http": 401,
+      "error_type": "Unauthorized",
+      "body_equals_file": false
+    },
+    "after_restart_b_can_download": {
+      "result": "pass",
+      "login_http": 200,
+      "download_http": 200,
+      "bytes_match": true,
+      "visible_in_list": true
+    }
+  },
+  "api_config_status": 200,
+  "oxicloud_version": "0.10.1",
+  "oxicloud_commit": "bf1b8081289c57c2b9f88eed7c309118efd6c2f5",
+  "web": {
+    "http": 200,
+    "astryx_marker": true,
+    "sveltekit_marker": false
+  },
+  "remote_domain_rerun": {
+    "result": "not_run",
+    "reason": "This environment has no deployment domain and no second client network."
+  },
+  "file_id": "9677a122-2e44-4430-a4c9-4ff14a45b136",
+  "filename": "foundation-small.txt",
+  "content_sha256": "ab0abaad5ac67c1c7e3389e5b75d258b1225f357f2350cbddf46c0371485f890",
+  "chapter4": {
+    "1_base": "pass",
+    "2_login": "pass",
+    "3_object_storage": "insufficient_evidence",
+    "4_ownership": "pass",
+    "5_isolation": "pass",
+    "6_api": "pass"
+  },
+  "executed_local_checks_failed": []
+}
