@@ -1,0 +1,15 @@
+{
+  "tool": "Playwright Chromium 131 headless",
+  "url": "http://127.0.0.1:8086/",
+  "results": [
+    {"name": "astryx_marker_and_not_sveltekit", "result": "pass"},
+    {"name": "invalid_password_shows_rejection", "result": "pass"},
+    {"name": "user_b_sees_own_files", "result": "pass"},
+    {"name": "user_b_uploads_from_page", "result": "pass", "download_buttons": 2},
+    {"name": "user_b_downloads_page_upload", "result": "pass", "bytes_match": true},
+    {"name": "logout_returns_to_login", "result": "pass"},
+    {"name": "user_a_list_is_empty", "result": "pass"},
+    {"name": "narrow_viewport_390", "result": "pass"},
+    {"name": "unexpected_http_errors", "result": "pass", "ignored": "403 on POST /api/auth/login for the invalid password"}
+  ]
+}

@@ -1,0 +1,10 @@
+ts	phase	decision	why	evidence	result
+2026-11-28T19:45:00Z	start	从提交 91e9b0ba23bf1bbb13666e69a3ca9e8447993971 拉出 cursor/foundation-oxicloud-astryx-c918	地基必须从已确认 SPEC 提交开始，不推 main	git rev-parse	branch created
+2026-11-28T19:46:00Z	stack	运行官方 v0.10.1 musl 二进制，源码用子模块钉在 bf1b8081289c57c2b9f88eed7c309118efd6c2f5	本机 rustc 1.83 低于上游要求的 1.93，不在地基里改编译器	OxiCloud docs/install/binary.md，启动日志 OxiCloud v0.10.1	binary identity logged
+2026-11-28T19:46:30Z	stack	数据库用 Ubuntu PostgreSQL 16.15，不用上游 compose 里的 18.2 镜像	本环境没有 Docker。官方二进制说明要求 PostgreSQL 13 以上	psql version	16.15 running
+2026-11-28T19:47:00Z	stack	对象存储钉 MinIO RELEASE.2025-09-07T16-13-09Z	dl.min.io 对社区二进制返回 410，这次 GitHub 发布仍带有可校验的二进制	sha256 7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f	minio health 200
+2026-11-28T19:48:00Z	web	Astryx 构建结果放到 OXICLOUD_STATIC_PATH，并要求 index.html 带 base href	同一来源才能让页面调用 API。缺少 base 标签时 v0.10.1 拒绝启动。locales 目录也是启动条件	src/interfaces/web/shell.rs，启动日志 serving from filesystem	shell requirement confirmed
+2026-11-28T19:49:00Z	api	无效登录按实测 403 AccessDenied 写入清单，并标明 OpenAPI 写的是 401	authentication.md 的 Security Model 写 403，二进制也返回 403。清单必须和二进制一致	probe bad_login and bad_user	403 recorded
+2026-11-28T19:50:00Z	scope	对象存储的跨设备域名复跑标成未执行	本环境没有部署域名。本地小文件结果不能代替那一项	docs/foundation.md 跨设备步骤	not_run
+2026-11-28T19:50:30Z	pstack	没有 ~/.cursor/rules/pstack-models.mdc。实现按 poteto-mode 进行。Opus 子代理因额度被拒，网页由当前代理按官方 Astryx skill 编写	用户要求用 pstack 方式改仓库，并在 PR 说明模型规则缺失	Task tool error for claude-opus-5-5-xhigh-fast	fallback recorded
+2026-11-28T19:58:00Z	verify	账号 A 下载被拒的检查按小写 content-type 读取	urllib 把响应头键转成小写，用 Content-Type 会把已经拒绝的 404 误判成失败	docs/evidence/chapter4.json a_download_rejected	pass after fix
