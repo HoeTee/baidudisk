@@ -90,6 +90,159 @@ export async function uploadFile(token: string, folderId: string, file: File) {
   return {status: response.status}
 }
 
+export const GIBIBYTE = 1_073_741_824
+
+export const MEMBER_LEVELS = [
+  {value: 'bd_manage', label: '可管理'},
+  {value: 'bd_share_download', label: '可分享下载'},
+  {value: 'bd_view_only', label: '仅查看'},
+  {value: 'bd_upload_only', label: '仅上传'},
+  {value: 'bd_edit', label: '编辑'},
+] as const
+
+export type Account = {
+  id: string
+  username: string
+  role: string
+  quotaBytes: number
+  usedBytes: number
+}
+
+export type DirectoryUser = {
+  id: string
+  username: string
+  quotaBytes: number
+  usedBytes: number
+}
+
+export type GroupFolder = {
+  id: string
+  name: string
+  rootFolderId: string
+}
+
+export type FolderGrant = {
+  id: string
+  subjectId: string
+  role: string
+}
+
+type ApiResult<T> = {status: number; body: T | null; message: string}
+
+async function readJson<T>(response: Response): Promise<ApiResult<T>> {
+  const text = await response.text()
+  if (!text) {
+    return {status: response.status, body: null, message: ''}
+  }
+  try {
+    const parsed = JSON.parse(text) as T & {message?: string}
+    return {status: response.status, body: parsed, message: parsed.message ?? ''}
+  } catch {
+    return {status: response.status, body: null, message: ''}
+  }
+}
+
+export function levelLabel(wire: string) {
+  return MEMBER_LEVELS.find((item) => item.value === wire)?.label ?? wire
+}
+
+export async function currentAccount(token: string): Promise<ApiResult<Account>> {
+  const response = await send('/api/auth/me', token)
+  const result = await readJson<{
+    full?: {
+      user?: {id?: string; username?: string; role?: string}
+      storage_quota_bytes?: number
+      storage_used_bytes?: number
+    }
+  }>(response)
+  const full = result.body?.full
+  if (!full?.user?.id) {
+    return {status: result.status, body: null, message: result.message}
+  }
+  return {
+    status: result.status,
+    message: result.message,
+    body: {
+      id: full.user.id,
+      username: full.user.username ?? '',
+      role: full.user.role ?? 'user',
+      quotaBytes: full.storage_quota_bytes ?? 0,
+      usedBytes: full.storage_used_bytes ?? 0,
+    },
+  }
+}
+
+export async function listDirectory(token: string): Promise<ApiResult<DirectoryUser[]>> {
+  const response = await send('/api/admin/users?limit=200', token)
+  const result = await readJson<{
+    users?: Array<{
+      user?: {id?: string; username?: string}
+      storage_quota_bytes?: number
+      storage_used_bytes?: number
+    }>
+  }>(response)
+  const users = (result.body?.users ?? [])
+    .filter((row) => row.user?.id)
+    .map((row) => ({
+      id: row.user?.id ?? '',
+      username: row.user?.username ?? row.user?.id ?? '',
+      quotaBytes: row.storage_quota_bytes ?? 0,
+      usedBytes: row.storage_used_bytes ?? 0,
+    }))
+  return {status: result.status, body: users, message: result.message}
+}
+
+export async function assignQuota(token: string, userId: string, quotaBytes: number) {
+  const response = await send(`/api/admin/users/${userId}/quota`, token, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({quota_bytes: quotaBytes}),
+  })
+  return readJson<{message?: string}>(response)
+}
+
+export async function listGroupFolders(token: string): Promise<ApiResult<GroupFolder[]>> {
+  const response = await send('/api/drives', token)
+  const result = await readJson<Array<{id?: string; name?: string; kind?: string; root_folder_id?: string}>>(response)
+  const folders = (Array.isArray(result.body) ? result.body : [])
+    .filter((drive) => drive.kind === 'shared' && drive.id && drive.root_folder_id)
+    .map((drive) => ({
+      id: drive.id ?? '',
+      name: drive.name ?? '',
+      rootFolderId: drive.root_folder_id ?? '',
+    }))
+  return {status: result.status, body: folders, message: result.message}
+}
+
+export async function createGroupFolder(token: string, name: string, ownerId: string) {
+  const response = await send('/api/drives', token, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({kind: 'shared', name, owner: {type: 'user', id: ownerId}}),
+  })
+  return readJson<{id?: string; message?: string}>(response)
+}
+
+export async function listFolderGrants(token: string, driveId: string): Promise<ApiResult<FolderGrant[]>> {
+  const response = await send(`/api/drives/${driveId}/members`, token)
+  const result = await readJson<Array<{id?: string; subject?: {id?: string}; role?: string}>>(response)
+  const grants = (Array.isArray(result.body) ? result.body : []).map((grant) => ({
+    id: grant.id ?? '',
+    subjectId: grant.subject?.id ?? '',
+    role: grant.role ?? '',
+  }))
+  return {status: result.status, body: grants, message: result.message}
+}
+
+export async function addFolderMember(token: string, driveId: string, userId: string, role: string) {
+  const response = await send(`/api/drives/${driveId}/members`, token, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({subject: {type: 'user', id: userId}, role}),
+  })
+  return readJson<{message?: string}>(response)
+}
+
 export async function downloadFile(token: string, file: DiskFile) {
   const response = await send(`/api/files/${file.id}`, token)
   const contentType = response.headers.get('content-type') ?? ''
