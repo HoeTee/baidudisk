@@ -62,7 +62,9 @@ bash scripts/foundation-check.sh
 
 ## 从另一台设备用部署域名复跑小文件
 
-本环境没有部署域名，也没有第二台客户端。下面的步骤还没有在那种网络里执行。把 `disk.example.com` 和 `s3.example.com` 换成你自己的测试域名。不要把真实地址或真实密钥写进仓库。
+把 `disk.example.com` 和 `s3.example.com` 换成这次测试用的 HTTPS 地址。不要把真实地址、口令或密钥写进仓库。
+
+2026-11-29 在云端虚拟机上补测过一次。没有申购域名。cloudflared 临时隧道把公网 HTTPS 反代到本机 OxiCloud。账号 B 和账号 A 的浏览器打开的是该 HTTPS 地址。口令和隧道主机名只在 `.foundation/`。数字在 `docs/evidence/chapter4.json` 的 `remote_domain_rerun`。这次小文件不代替 SPEC 第 3.3 节的大文件验收。再跑 `scripts/foundation-check.sh` 会把该字段写回 `not_run`。
 
 1. 在部署机上用 `deploy/env.example` 生成运行配置。
 2. 把 `OXICLOUD_BASE_URL` 设为 `https://disk.example.com`。
