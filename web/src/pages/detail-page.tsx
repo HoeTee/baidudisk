@@ -15,8 +15,20 @@ import {Banner} from '@astryxdesign/core/Banner'
 import {List, ListItem} from '@astryxdesign/core/List'
 import {FileInput} from '@astryxdesign/core/FileInput'
 import {Tab, TabList} from '@astryxdesign/core/TabList'
+import {AspectRatio} from '@astryxdesign/core/AspectRatio'
 import {browseKindForCategory, browseKindLabel, type BrowseKind, type DiskFile} from '../browse'
-import {currentUsername, downloadFile, filesByKind, personalFolder, uploadFiles} from '../session'
+import {officeExtension, wopiHostPageUrl, type OfficeSession} from '../office'
+import {
+  currentUsername,
+  downloadFile,
+  fetchEditorUrl,
+  filesByKind,
+  listFiles,
+  listSharedDrives,
+  personalFolder,
+  uploadFiles,
+  type SharedDrive,
+} from '../session'
 import ArchivePanel from './archive-panel'
 import PreviewPane from './preview-pane'
 import SectionTabs, {type Section} from './section-tabs'
@@ -42,6 +54,104 @@ function chosenFiles(value: File | File[] | null): File[] {
   return Array.isArray(value) ? value : [value]
 }
 
+function isArchiveName(name: string) {
+  const lower = name.toLowerCase()
+  return lower.endsWith('.zip') || lower.endsWith('.rar')
+}
+
+type SharedSection = {
+  drive: SharedDrive
+  files: DiskFile[]
+}
+
+type OpenArchive = {
+  file: DiskFile
+  folderId: string
+}
+
+function FileRow({
+  file,
+  onDownload,
+  onEdit,
+  onPreview,
+  onArchive,
+}: {
+  file: DiskFile
+  onDownload: (file: DiskFile) => void
+  onEdit: (file: DiskFile) => void
+  onPreview: (file: DiskFile) => void
+  onArchive: (file: DiskFile) => void
+}) {
+  return (
+    <ListItem
+      label={file.name}
+      description={`${file.size} 字节，${browseKindLabel(browseKindForCategory(file.category))}`}
+      endContent={
+        <HStack gap={2}>
+          {isArchiveName(file.name) ? (
+            <Button label="查看内容" size="sm" onClick={() => onArchive(file)} />
+          ) : null}
+          {officeExtension(file.name) ? (
+            <Button label="编辑" size="sm" onClick={() => onEdit(file)} />
+          ) : null}
+          <Button
+            label="预览"
+            size="sm"
+            data-preview-file={file.name}
+            onClick={() => onPreview(file)}
+          />
+          <Button label="下载" size="sm" onClick={() => onDownload(file)} />
+        </HStack>
+      }
+    />
+  )
+}
+
+function editorBody(session: Exclude<OfficeSession, {phase: 'closed'}>) {
+  switch (session.phase) {
+    case 'opening':
+      return <Text type="body">正在打开编辑器。</Text>
+    case 'failed':
+      return <Banner status="error" title={session.message} container="section" />
+    case 'ready':
+      return (
+        <AspectRatio ratio={4 / 3} fit="cover">
+          {/* The host page posts into an iframe named wopi_frame. This one stays unnamed. */}
+          <iframe
+            src={session.hostPageUrl}
+            title={session.file.name}
+            allow="clipboard-read; clipboard-write"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation allow-popups-to-escape-sandbox"
+          />
+        </AspectRatio>
+      )
+    default: {
+      const _exhaustive: never = session
+      return _exhaustive
+    }
+  }
+}
+
+function EditorSurface({
+  session,
+  onClose,
+}: {
+  session: Exclude<OfficeSession, {phase: 'closed'}>
+  onClose: () => void
+}) {
+  return (
+    <VStack gap={3}>
+      <HStack gap={3} vAlign="center">
+        <StackItem size="fill">
+          <Heading level={2}>{session.file.name}</Heading>
+        </StackItem>
+        <Button label="关闭" onClick={onClose} />
+      </HStack>
+      {editorBody(session)}
+    </VStack>
+  )
+}
+
 export default function DetailPage({
   token,
   onLogout,
@@ -58,10 +168,12 @@ export default function DetailPage({
   const [folderId, setFolderId] = useState<string | null>(null)
   const [kind, setKind] = useState<BrowseKind>('all')
   const [files, setFiles] = useState<DiskFile[]>([])
+  const [shared, setShared] = useState<SharedSection[]>([])
+  const [office, setOffice] = useState<OfficeSession>({phase: 'closed'})
   const [selected, setSelected] = useState<File | File[] | null>(null)
   const [error, setError] = useState('')
   const [isUploading, setIsUploading] = useState(false)
-  const [archive, setArchive] = useState<DiskFile | null>(null)
+  const [archive, setArchive] = useState<OpenArchive | null>(null)
   const [preview, setPreview] = useState<DiskFile | null>(null)
   const kindRef = useRef(kind)
   const loadSeq = useRef(0)
@@ -94,6 +206,33 @@ export default function DetailPage({
     [onLogout, token],
   )
 
+  const loadShared = useCallback(async () => {
+    const drives = await listSharedDrives(token)
+    if (drives.status === 401) {
+      onLogout()
+      return
+    }
+    if (drives.status !== 200) {
+      setError('读取共享盘失败。')
+      setShared([])
+      return
+    }
+    const sections: SharedSection[] = []
+    for (const drive of drives.drives) {
+      const listedDrive = await listFiles(token, drive.rootFolderId)
+      if (listedDrive.status === 401) {
+        onLogout()
+        return
+      }
+      if (listedDrive.status !== 200) {
+        setError('读取共享盘文件失败。')
+        continue
+      }
+      sections.push({drive, files: listedDrive.files})
+    }
+    setShared(sections)
+  }, [onLogout, token])
+
   useEffect(() => {
     let active = true
     const readAccount = async () => {
@@ -115,12 +254,13 @@ export default function DetailPage({
         return
       }
       setFolderId(folder.folder.id)
+      await loadShared()
     }
     void readAccount()
     return () => {
       active = false
     }
-  }, [onLogout, token])
+  }, [loadShared, onLogout, token])
 
   useEffect(() => {
     if (!folderId) return
@@ -174,17 +314,58 @@ export default function DetailPage({
     }
   }
 
-  const isArchiveName = (name: string) => {
-    const lower = name.toLowerCase()
-    return lower.endsWith('.zip') || lower.endsWith('.rar')
-  }
-
   const download = async (file: DiskFile) => {
     setError('')
     const result = await downloadFile(token, file)
     if (!result.ok) {
       setError('下载被拒绝，响应不是文件内容。')
     }
+  }
+
+  const openOffice = async (file: DiskFile) => {
+    setError('')
+    setArchive(null)
+    setPreview(null)
+    setOffice({phase: 'opening', file})
+    try {
+      const result = await fetchEditorUrl(token, file.id, 'edit')
+      if (result.status === 401) {
+        onLogout()
+        return
+      }
+      setOffice((current) => {
+        if (current.phase === 'closed') {
+          return current
+        }
+        if (current.file.id !== file.id) {
+          return current
+        }
+        if (result.status !== 200 || !result.editor) {
+          return {phase: 'failed', file, message: '无法打开编辑器。'}
+        }
+        return {
+          phase: 'ready',
+          file,
+          hostPageUrl: wopiHostPageUrl(file.id, result.editor.accessToken),
+        }
+      })
+    } catch {
+      setOffice((current) => {
+        if (current.phase === 'closed') {
+          return current
+        }
+        if (current.file.id !== file.id) {
+          return current
+        }
+        return {phase: 'failed', file, message: '无法打开编辑器。'}
+      })
+    }
+  }
+
+  const closeOffice = () => {
+    setOffice({phase: 'closed'})
+    if (folderId) void loadFiles(folderId, kindRef.current)
+    void loadShared()
   }
 
   const uploadPanel = (
@@ -204,100 +385,112 @@ export default function DetailPage({
 
   const emptyCopy = kind === 'all' ? '这个文件夹还没有文件。' : '这里还没有这一类文件。'
 
+  const fileRows = (rows: DiskFile[], parentFolderId: string) =>
+    rows.map((file) => (
+      <FileRow
+        key={file.id}
+        file={file}
+        onDownload={(item) => void download(item)}
+        onEdit={(item) => void openOffice(item)}
+        onPreview={setPreview}
+        onArchive={(item) => setArchive({file: item, folderId: parentFolderId})}
+      />
+    ))
+
   return (
     <>
-    <Layout
-      height="fill"
-      contentWidth={1000}
-      defaultHasDividers
-      header={
-        <LayoutHeader hasDivider padding={4}>
-          <VStack gap={3}>
-            <HStack gap={4} vAlign="center">
-              <StackItem size="fill">
-                <VStack gap={1}>
-                  <Heading level={1}>我的文件</Heading>
-                  <Text type="body" color="secondary">
-                    {username ? `当前用户 ${username}` : '正在读取账号'}
-                  </Text>
-                </VStack>
-              </StackItem>
-              <Button label="退出" onClick={onLogout} />
-            </HStack>
-            <SectionTabs value={section} onChange={onSection} />
-          </VStack>
-        </LayoutHeader>
-      }
-      content={
-        <LayoutContent role="main">
-          <VStack gap={4}>
-            {error ? <Banner status="error" title={error} container="section" /> : null}
-            <TabList
-              role="tablist"
-              hasDivider
-              value={kind}
-              onChange={(value) => {
-                if (isBrowseKind(value)) {
-                  setArchive(null)
-                  setKind(value)
-                }
-              }}
-            >
-              {FILE_TABS.map((tab) => (
-                <Tab key={tab.kind} value={tab.kind} label={tab.label} panelId={FILE_PANEL_ID} />
-              ))}
-            </TabList>
-            <VStack id={FILE_PANEL_ID} role="tabpanel" gap={4}>
-              {archive && folderId ? (
-                <ArchivePanel
-                  token={token}
-                  file={archive}
-                  folderId={folderId}
-                  onBack={() => setArchive(null)}
-                  onLogout={onLogout}
-                  onExtracted={() => void loadFiles(folderId, kindRef.current)}
-                />
-              ) : files.length === 0 ? (
-                <Text type="body">{emptyCopy}</Text>
+      <Layout
+        height="fill"
+        contentWidth={1000}
+        defaultHasDividers
+        header={
+          <LayoutHeader hasDivider padding={4}>
+            <VStack gap={3}>
+              <HStack gap={4} vAlign="center">
+                <StackItem size="fill">
+                  <VStack gap={1}>
+                    <Heading level={1}>我的文件</Heading>
+                    <Text type="body" color="secondary">
+                      {username ? `当前用户 ${username}` : '正在读取账号'}
+                    </Text>
+                  </VStack>
+                </StackItem>
+                <Button label="退出" onClick={onLogout} />
+              </HStack>
+              <SectionTabs value={section} onChange={onSection} />
+            </VStack>
+          </LayoutHeader>
+        }
+        content={
+          <LayoutContent role="main">
+            <VStack gap={4}>
+              {error ? <Banner status="error" title={error} container="section" /> : null}
+              {office.phase !== 'closed' ? (
+                <EditorSurface session={office} onClose={closeOffice} />
               ) : (
-                <List hasDividers>
-                  {files.map((file) => (
-                    <ListItem
-                      key={file.id}
-                      label={file.name}
-                      description={`${file.size} 字节，${browseKindLabel(browseKindForCategory(file.category))}`}
-                      endContent={
-                        <HStack gap={2}>
-                          {isArchiveName(file.name) ? (
-                            <Button label="查看内容" size="sm" onClick={() => setArchive(file)} />
-                          ) : null}
-                          <Button
-                            label="预览"
-                            size="sm"
-                            data-preview-file={file.name}
-                            onClick={() => setPreview(file)}
-                          />
-                          <Button label="下载" size="sm" onClick={() => void download(file)} />
-                        </HStack>
+                <VStack gap={4}>
+                  <TabList
+                    role="tablist"
+                    hasDivider
+                    value={kind}
+                    onChange={(value) => {
+                      if (isBrowseKind(value)) {
+                        setArchive(null)
+                        setKind(value)
                       }
-                    />
+                    }}
+                  >
+                    {FILE_TABS.map((tab) => (
+                      <Tab key={tab.kind} value={tab.kind} label={tab.label} panelId={FILE_PANEL_ID} />
+                    ))}
+                  </TabList>
+                  <VStack id={FILE_PANEL_ID} role="tabpanel" gap={4}>
+                    {archive && folderId ? (
+                      <ArchivePanel
+                        token={token}
+                        file={archive.file}
+                        folderId={archive.folderId}
+                        onBack={() => setArchive(null)}
+                        onLogout={onLogout}
+                        onExtracted={() => {
+                          if (archive.folderId === folderId) {
+                            void loadFiles(folderId, kindRef.current)
+                            return
+                          }
+                          void loadShared()
+                        }}
+                      />
+                    ) : files.length === 0 ? (
+                      <Text type="body">{emptyCopy}</Text>
+                    ) : (
+                      <List hasDividers>{fileRows(files, folderId ?? '')}</List>
+                    )}
+                  </VStack>
+                  {shared.map((item) => (
+                    <VStack key={item.drive.id} gap={2}>
+                      <Heading level={2}>{item.drive.name}</Heading>
+                      {item.files.length === 0 ? (
+                        <Text type="body">这个共享盘还没有文件。</Text>
+                      ) : (
+                        <List hasDividers>{fileRows(item.files, item.drive.rootFolderId)}</List>
+                      )}
+                    </VStack>
                   ))}
-                </List>
+                  {isNarrow ? uploadPanel : null}
+                </VStack>
               )}
             </VStack>
-            {isNarrow ? uploadPanel : null}
-          </VStack>
-        </LayoutContent>
-      }
-      end={
-        isNarrow ? undefined : (
-          <LayoutPanel width={320} padding={4} role="complementary">
-            {uploadPanel}
-          </LayoutPanel>
-        )
-      }
-    />
-    {preview ? <PreviewPane token={token} file={preview} onClose={() => setPreview(null)} /> : null}
+          </LayoutContent>
+        }
+        end={
+          isNarrow || office.phase !== 'closed' ? undefined : (
+            <LayoutPanel width={320} padding={4} role="complementary">
+              {uploadPanel}
+            </LayoutPanel>
+          )
+        }
+      />
+      {preview ? <PreviewPane token={token} file={preview} onClose={() => setPreview(null)} /> : null}
     </>
   )
 }

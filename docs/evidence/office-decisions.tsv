@@ -1,0 +1,8 @@
+ts	phase	decision	why	evidence	result
+2026-11-29T08:10:00Z	start	开始在线办公接入。基线 aee0d5134aba6216a232bc492c73ddd7655332bf。本机没有 pstack-models 规则，按 poteto 默认角色继续。	派发要求先读交接，再按 SPEC 接 Collabora，不改 SPEC。	docs/SPEC.md §2.6	open
+2026-11-29T08:20:00Z	trace	不新写 WOPI 主机。v0.10.1 已有 /api/wopi/editor-url、/wopi/edit/{id} 和 /wopi/files/*，权限在 Rust 里按 Read/Update 现算。	SPEC 要求复用这条路径。再写一套主机会变成第二份协议实现。	/tmp/oxicloud-wopi 提交 bf1b808，docs/config/wopi.md	chosen
+2026-11-29T08:25:00Z	shape	编辑会话用一个状态：closed、opening、ready、failed。浏览器只解析 editor_url 和 access_token，不判断能否写入。	能否写入由 OxiCloud 的 Update 权限决定。浏览器里再判一次会和后端不一致。	wopi_handler.rs authorize_wopi_access	chosen
+2026-11-29T08:28:00Z	shape	两名用户编辑同一文件时，用已有的共享盘成员接口把第二人设为 editor。页面只列出调用者已能读的盘。不做成员管理、配额或分享界面。	个人盘互不可见。另做分享会撞上分享和权限任务。	OxiCloud POST /api/drives 与 /api/drives/{id}/members	chosen
+2026-11-29T08:30:00Z	decomp	代码由一个实现者写。环境安装另做，不改同一批文件。	界面、配置和检查脚本共用同一条编辑地址，拆开写会各写各的。	feature playbook checkpoint	chosen
+2026-11-29T09:14:00Z	network	本机测试把 OxiCloud 绑到 0.0.0.0:8086，WOPI 回连用 host.docker.internal:8086，浏览器仍打开 127.0.0.1:8086。CODE 用桥接发布 127.0.0.1:9980，并加上 SYS_ADMIN 和 seccomp=unconfined。没有 office.env 时第 4 章仍只绑 127.0.0.1。	宿主机网络加 loopback 只听 IPv6。桥接去 127.0.0.1:8086 被拒绝。重复的 OXICLOUD_SERVER_HOST 会让后写的值失效，所以 office.env 改为替换已有键。	OxiCloud 日志中 PutFile 的 client_ip 为 172.17.0.2	chosen
+2026-11-29T09:15:00Z	verify	user-a 与 foundation-admin 同时打开同一 docx、xlsx、pptx。docx 写同一段，xlsx 写相邻单元格，pptx 写同一张幻灯片的两个文本框。保存后原文件 id 里同时有两人的标记，关闭再打开仍在。公网 HTTPS 未测。	第二个人点同一个幻灯片文本框时按键进不了文档。两人同时在线、两处修改都回到原文件，才算这次 pptx 通过。	docs/evidence/office-coedit.json	docx xlsx pptx pass; expected_client_network untested

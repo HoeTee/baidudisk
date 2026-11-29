@@ -1,4 +1,5 @@
 import {browseKindForCategory, parseFile, type BrowseKind, type DiskFile} from './browse'
+import {parseEditorUrl} from './office'
 import {previewKind, type PreviewKind} from './preview-kind'
 
 export const TOKEN_KEY = 'baidudisk.access_token'
@@ -362,4 +363,79 @@ async function readTextPreview(token: string, path: string): Promise<PreviewSour
     return {kind: 'text', text: raw.slice(0, TEXT_PREVIEW_CAP), truncated: true}
   }
   return {kind: 'text', text: raw, truncated: false}
+}
+
+export type SharedDrive = {
+  id: string
+  name: string
+  rootFolderId: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function sharedDrive(value: unknown): SharedDrive | null {
+  if (!isRecord(value) || value.kind !== 'shared') {
+    return null
+  }
+  const id = value.id
+  const name = value.name
+  const rootFolderId = value.root_folder_id
+  if (typeof id !== 'string' || id.length === 0) {
+    return null
+  }
+  if (typeof name !== 'string' || name.length === 0) {
+    return null
+  }
+  if (typeof rootFolderId !== 'string' || rootFolderId.length === 0) {
+    return null
+  }
+  return {id, name, rootFolderId}
+}
+
+function noSharedDrives(status: number) {
+  const drives: SharedDrive[] = []
+  return {status, drives}
+}
+
+export async function listSharedDrives(token: string) {
+  const response = await send('/api/drives', token)
+  if (!response.ok) {
+    return noSharedDrives(response.status)
+  }
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    return noSharedDrives(response.status)
+  }
+  if (!Array.isArray(body)) {
+    return noSharedDrives(0)
+  }
+  const drives: SharedDrive[] = []
+  for (const item of body) {
+    const drive = sharedDrive(item)
+    if (drive) {
+      drives.push(drive)
+    }
+  }
+  return {status: response.status, drives}
+}
+
+export async function fetchEditorUrl(token: string, fileId: string, action: 'edit' | 'view') {
+  const response = await send(
+    `/api/wopi/editor-url?file_id=${encodeURIComponent(fileId)}&action=${encodeURIComponent(action)}`,
+    token,
+  )
+  if (!response.ok) {
+    return {status: response.status, editor: null}
+  }
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    return {status: response.status, editor: null}
+  }
+  return {status: response.status, editor: parseEditorUrl(body)}
 }
