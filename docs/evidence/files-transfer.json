@@ -1,0 +1,69 @@
+{
+  "spec": "docs/SPEC.md",
+  "spec_version": "2026-11-29",
+  "spec_timezone": "Asia/Shanghai",
+  "verdict": {
+    "single_upload": "passed",
+    "batch_upload": "passed",
+    "download": "passed",
+    "type_browse": "passed",
+    "section_3_3_2048g": "not_passed"
+  },
+  "browser": {
+    "run": "1795942040",
+    "browser": "google-chrome headless",
+    "driver": "playwright-core 1.49.1, outside the repo",
+    "url": "http://127.0.0.1:8086/",
+    "marker": "data-baidudisk-ui=astryx",
+    "checks": [
+      "astryx_marker",
+      "preview_image_still_opens",
+      "file_input_allows_multiple",
+      "empty_selection_rejected",
+      "single_upload",
+      "batch_upload_one_click",
+      "duplicate_name_allowed",
+      "tab_图片",
+      "tab_视频",
+      "tab_文档",
+      "tab_音频",
+      "tab_其他",
+      "download_bytes_match",
+      "user_a_does_not_see_user_b_files",
+      "narrow_upload_panel",
+      "no_unexpected_console_errors"
+    ],
+    "all_passed": true,
+    "single_upload_http": [201],
+    "batch_upload_http": [201, 201],
+    "download": {
+      "file": "note.pdf",
+      "http": 200,
+      "bytes": 118,
+      "content_type": "application/pdf"
+    },
+    "isolation": "user-a folder list did not contain user-b files. Earlier API check: user-a GET of a user-b file id returned JSON 404.",
+    "screenshots": [
+      "docs/evidence/files-all.png",
+      "docs/evidence/files-images.png",
+      "docs/evidence/files-narrow.png"
+    ]
+  },
+  "type_source": {
+    "used": "GET /api/files?folder_id= then filter by the server category field",
+    "rejected": "GET /api/search?type=image still omitted a file that GET /api/files already listed, after 40 seconds of polling. Search is not the type browse path.",
+    "map": {
+      "image": ["Image"],
+      "video": ["Video"],
+      "audio": ["Audio"],
+      "document": ["PDF", "WordProcessor", "Spreadsheet", "Presentation", "Markdown", "Text"],
+      "other": "every other server category"
+    }
+  },
+  "upload_api": "POST /api/files/upload multipart fields folder_id then file. Sequential, concurrency 1.",
+  "build": {
+    "tsc": "passed",
+    "vite": "passed",
+    "astryx_doctor_built_dist": "pass 27, warn 0, fail 0"
+  }
+}

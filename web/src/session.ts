@@ -1,15 +1,11 @@
+import {browseKindForCategory, parseFile, type BrowseKind, type DiskFile} from './browse'
 import {previewKind, type PreviewKind} from './preview-kind'
 
 export const TOKEN_KEY = 'baidudisk.access_token'
 
 const TEXT_PREVIEW_CAP = 256 * 1024
 
-export type DiskFile = {
-  id: string
-  name: string
-  size: number
-  mimeType: string
-}
+export type {DiskFile}
 
 export type Folder = {
   id: string
@@ -67,19 +63,23 @@ export async function listFiles(token: string, folderId: string) {
   if (!response.ok) {
     return {status: response.status, files: [] as DiskFile[]}
   }
-  const rows = (await response.json()) as Array<{
-    id: string
-    name: string
-    size: number
-    mime_type?: string
-  }>
-  const files = rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    size: row.size,
-    mimeType: row.mime_type ?? '',
-  }))
+  const body: unknown = await response.json()
+  const files = Array.isArray(body)
+    ? body.flatMap((row) => {
+        const file = parseFile(row)
+        return file ? [file] : []
+      })
+    : []
   return {status: response.status, files}
+}
+
+export async function filesByKind(token: string, folderId: string, kind: BrowseKind) {
+  const listed = await listFiles(token, folderId)
+  if (listed.status !== 200 || kind === 'all') return listed
+  return {
+    status: 200,
+    files: listed.files.filter((file) => browseKindForCategory(file.category) === kind),
+  }
 }
 
 export async function uploadFile(token: string, folderId: string, file: File) {
@@ -88,6 +88,19 @@ export async function uploadFile(token: string, folderId: string, file: File) {
   body.append('file', file, file.name)
   const response = await send('/api/files/upload', token, {method: 'POST', body})
   return {status: response.status}
+}
+
+export async function uploadFiles(token: string, folderId: string, files: File[]) {
+  const results: {name: string; status: number}[] = []
+  for (const file of files) {
+    try {
+      const result = await uploadFile(token, folderId, file)
+      results.push({name: file.name, status: result.status})
+    } catch {
+      results.push({name: file.name, status: 0})
+    }
+  }
+  return results
 }
 
 export const GIBIBYTE = 1_073_741_824

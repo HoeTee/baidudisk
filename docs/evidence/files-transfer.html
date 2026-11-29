@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>baidudisk 文件传输与分类浏览证据</title>
+<style>body{font-family:sans-serif;max-width:960px;margin:32px auto;line-height:1.5}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}code{font-family:monospace}img{max-width:100%;border:1px solid #ccc}</style>
+</head><body>
+<h1>文件传输、分类浏览与 2048G</h1>
+<p>SPEC 版本日期 <code>2026-11-29</code>（Asia/Shanghai）。基线之后合入了预览改动，本页测的是合入之后的页面。OxiCloud <code>0.10.1</code>。口令和令牌没有写入。</p>
+<h2>页面行为</h2>
+<p>结论：单文件上传、一次选择多个文件并一次点击上传、下载、按图片 / 视频 / 文档 / 音频 / 其他浏览，都在本机 Astryx 页面上测过。浏览器运行号 <code>1795942040</code>，下列检查全部通过。</p>
+<table>
+<tr><th>检查</th><th>结果</th></tr>
+<tr><td>页面标记 data-baidudisk-ui=astryx</td><td>通过</td></tr>
+<tr><td>已有的图片预览按钮仍能打开</td><td>通过</td></tr>
+<tr><td>文件框允许多选</td><td>通过</td></tr>
+<tr><td>未选文件就点上传</td><td>通过，提示先选择文件</td></tr>
+<tr><td>单文件上传</td><td>通过，HTTP 201</td></tr>
+<tr><td>一次点击上传两个文件</td><td>通过，HTTP 201、201</td></tr>
+<tr><td>同名再次上传</td><td>服务端返回 201，页面不把它当成失败</td></tr>
+<tr><td>五个分类页签</td><td>通过，列表只显示对应类别</td></tr>
+<tr><td>下载 note.pdf</td><td>通过，200，118 字节，application/pdf</td></tr>
+<tr><td>另一账号看不到这些文件</td><td>通过</td></tr>
+<tr><td>390px 宽仍能看到上传</td><td>通过</td></tr>
+<tr><td>控制台无意外错误</td><td>通过</td></tr>
+</table>
+<p>分类来自文件夹列表里服务端返回的 <code>category</code>。搜索接口在文件已经出现在列表之后 40 秒仍漏掉刚上传的图片，所以分类页签不用搜索。</p>
+<p><img src="files-all.png" alt="全部文件列表"><img src="files-images.png" alt="图片页签"><img src="files-narrow.png" alt="窄屏上传"></p>
+<h2>SPEC 3.3 单文件 2048G</h2>
+<p>结论：<strong>未通过</strong>。没有从小样本外推。</p>
+<p>单位：主口径 1 G = 2^30 字节，目标 2048 × 2^30 = 2,199,023,255,552 字节。同时试了 2048 × 10^9 = 2,048,000,000,000 字节。并发 1。客户端、MinIO 和 OxiCloud 都在同一台机器的环回地址上，不是独立的代表性网络，也不是部署域名。</p>
+<table>
+<tr><th>测量</th><th>结果</th></tr>
+<tr><td>两档 2048G 的唯一块分配</td><td>都在约 0.20 秒内失败，errno 28 ENOSPC。分配前空闲 264,051,736,576 字节，删除探测文件后空闲回到同一数字。部分文件大小到过 264,051,703,808 字节。</td></tr>
+<tr><td>1 GiB+1、2 GiB、4 GiB 全零上传</td><td>HTTP 201，耗时 1.074 秒、2.089 秒、4.205 秒。磁盘几乎不增长。1 GiB+1 的完整下载是 1,073,741,825 字节且非零字节数为 0。这是内容定义分块去重，不是唯一的 2048G 内容。</td></tr>
+<tr><td>8 GiB 全零上传</td><td>HTTP 507，error_type QuotaExceeded，正文：Not enough storage space. File size: 8.00 GB, available: 3.00 GB。这是这台正在运行的服务实际返回的上限。前面三份逻辑大小合计约 7 GiB，剩余约 3 GB，与大约 10 GB 的逻辑配额相符。配额不在本任务范围。磁盘当时仍有约 245 GiB 空闲，所以先碰到的是配额。即使提高配额，唯一内容的 2048G 也放不进这块盘。</td></tr>
+<tr><td>源码里的 1 GiB direct put 默认值</td><td>没有观测到。1 GiB+1 的全零 multipart 返回 201，不是 413。</td></tr>
+<tr><td>中断与续传</td><td>未通过。声明 8 MB 的上传在约 200 KB 后断开，文件夹列表里没有这个名字。页面每个文件只发一次 multipart，没有续传控件。</td></tr>
+<tr><td>内容完整性</td><td>只对实际下载过的小文件成立。2048G 的唯一内容没有存下来，完整性没有测。</td></tr>
+</table>
+<p>机器：4 核，MemTotal 16,387,328 KiB。测量开始于 2026-11-29T08:00:36Z。数字明细在 <code>section-3-3.json</code>，页面检查明细在 <code>files-transfer.json</code>。</p>
+</body></html>

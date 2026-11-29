@@ -1,0 +1,88 @@
+{
+  "spec": "docs/SPEC.md",
+  "spec_version": "2026-11-29",
+  "spec_timezone": "Asia/Shanghai",
+  "section": "3.3",
+  "target": "single file 2048G",
+  "verdict": "not_passed",
+  "unit": {
+    "primary": "1 G = 2^30 bytes",
+    "primary_bytes": 2199023255552,
+    "also_attempted": "2048 * 10^9 bytes",
+    "also_attempted_bytes": 2048000000000
+  },
+  "concurrency": 1,
+  "environment": {
+    "client": "Astryx page served by OxiCloud v0.10.1 binary, commit bf1b8081289c57c2b9f88eed7c309118efd6c2f5",
+    "storage": "MinIO 127.0.0.1:9000, bucket baidudisk-test, same disk as the client",
+    "network": "loopback 127.0.0.1:8086. Not a separate client network and not the deployment domain.",
+    "cpu": 4,
+    "mem_total_kib": 16387328,
+    "started": "2026-11-29T08:00:36Z"
+  },
+  "unique_allocation": {
+    "method": "posix_fallocate of a sparse-intent unique file, then removed",
+    "primary_errno": 28,
+    "primary_error": "ENOSPC",
+    "primary_seconds": 0.2,
+    "decimal_errno": 28,
+    "decimal_error": "ENOSPC",
+    "free_bytes_before": 264051736576,
+    "free_bytes_after": 264051736576,
+    "disk_total_bytes": 271966183424,
+    "disk_used_bytes": 7897669632,
+    "partial_st_size_bytes": 264051703808,
+    "partial_st_blocks_512": 515726048
+  },
+  "server_uploads": [
+    {
+      "name": "over-cap.bin",
+      "payload": "all zero bytes",
+      "bytes": 1073741825,
+      "http": 201,
+      "seconds": 1.074,
+      "note": "CDC dedup. Disk free changed by about 2 MB. Full download returned 1073741825 bytes and 0 nonzero bytes in 8.115 seconds. Not a unique 2048G payload."
+    },
+    {
+      "name": "two-gib.bin",
+      "payload": "all zero bytes",
+      "bytes": 2147483648,
+      "http": 201,
+      "seconds": 2.089
+    },
+    {
+      "name": "four-gib.bin",
+      "payload": "all zero bytes",
+      "bytes": 4294967296,
+      "http": 201,
+      "seconds": 4.205
+    },
+    {
+      "name": "eight-gib.bin",
+      "payload": "all zero bytes",
+      "bytes": 8589934592,
+      "http": 507,
+      "error_type": "QuotaExceeded",
+      "body": "Not enough storage space. File size: 8.00 GB, available: 3.00 GB",
+      "note": "This is the limiter the running server actually returned. Logical size of the three accepted zero files is 1+2+4 GiB. Remaining about 3 GB matches a 10 GB logical quota. Quota changes are out of scope for this task. Raw disk free was about 245 GiB, so the quota failed first. A unique 2048G file still cannot fit this disk even if the quota were raised."
+    }
+  ],
+  "source_defaults_not_observed": {
+    "max_upload_size_comment": "10 * 1024^3 on 64-bit in v0.10.1 config.rs",
+    "direct_put_max_bytes_comment": "1 GiB",
+    "measured": "The 1 GiB plus 1 byte zero multipart returned 201, not 413. Do not cite the source default as the measured cap."
+  },
+  "interrupt_resume": {
+    "verdict": "not_passed",
+    "probe": "Raw socket POST /api/files/upload closed after about 200 KB of a declared 8 MB body.",
+    "result": "The file name was absent from the folder list.",
+    "page": "The Astryx page sends one multipart POST /api/files/upload per file, concurrency 1. It does not call /api/uploads or /api/files/delta and has no resume control."
+  },
+  "integrity": {
+    "small_files": "passed for the files that were actually downloaded",
+    "note_pdf_bytes": 118,
+    "single_text_bytes": 18,
+    "object_prefix": "OXCPT",
+    "large_unique": "not measured. 2048G unique content was never stored."
+  }
+}
