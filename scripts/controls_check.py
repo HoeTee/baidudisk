@@ -674,18 +674,17 @@ def https_public(mark, env: dict[str, str]) -> None:
             if curl_exit == 0 and version == "0.10.1":
                 break
             time.sleep(2)
-        if version == "0.10.1":
-            status = "pass"
-        elif version is None:
-            status = "insufficient"
-        else:
-            status = "fail"
+        reason = (
+            "a temporary tunnel only fetched /api/config from the loopback proxy; "
+            "that is not a production or public HTTPS deployment"
+        )
         mark(
             "https_public",
-            status,
+            "insufficient",
             version=version,
             curl_exit=curl_exit,
             hostname_stored=False,
+            reason=reason,
         )
     finally:
         proc.kill()
@@ -805,18 +804,23 @@ def aes256(mark, env: dict[str, str], token: str, folder_id: str) -> None:
     algorithm = encryption_lines(stat_text, env)
     downloaded = request("GET", f"/api/files/{file_id}", token=token)
     plaintext_matches = downloaded[0] == 200 and downloaded[2] == content
+    saw_aes = any("aes256" in line.lower() or "sse-s3" in line.lower() for line in algorithm)
     if algorithm and plaintext_matches:
-        result = "pass"
+        result = "insufficient"
+        reason = "local MinIO KMS and SSE-S3 are not a measurement of the company object store"
     elif plaintext_matches and not algorithm:
         result = "insufficient"
+        reason = "the local object had no SSE response; this is not the company object store"
     else:
         result = "fail"
+        reason = "the local MinIO check did not return the uploaded bytes"
     mark(
         "aes256",
         result,
-        before=encryption_lines(before_text, env) or before_text.splitlines()[:20],
-        after=algorithm,
+        before=encryption_lines(before_text, env) or before_text.splitlines()[:8],
+        local_sse=saw_aes,
         plaintext_matches=plaintext_matches,
+        reason=reason,
         objects_uploaded_before_switch="not_claimed_encrypted",
     )
 

@@ -85,20 +85,17 @@
     "scope": "loopback"
   },
   "https_public": {
-    "status": "pass",
+    "status": "insufficient",
     "version": "0.10.1",
     "curl_exit": 0,
-    "hostname_stored": false
+    "hostname_stored": false,
+    "reason": "a temporary tunnel only fetched /api/config from the loopback proxy; that is not a production or public HTTPS deployment"
   },
   "aes256": {
-    "status": "pass",
-    "before": [
-      "Auto encryption 'sse-s3' is enabled"
-    ],
-    "after": [
-      "{\"status\":\"success\",\"name\":\"0c146333f2afd5952249c043083c712e751a5694f5ca0efe9028e28f1ee6ee3f.blob\",\"lastModified\":\"2026-11-29T09:06:56Z\",\"size\":51,\"etag\":\"ce13435776226302962ca8257e28c60c\",\"type\":\"file\",\"metadata\":{\"Content-Type\":\"application/octet-stream\",\"X-Amz-Server-Side-Encryption\":\"AES256\"},\"checksum\":{\"CRC32\":\"UmGGAQ==\"}}"
-    ],
+    "status": "insufficient",
+    "local_sse": true,
     "plaintext_matches": true,
+    "reason": "local MinIO KMS and SSE-S3 are not a measurement of the company object store",
     "objects_uploaded_before_switch": "not_claimed_encrypted"
   }
 }
