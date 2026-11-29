@@ -1,0 +1,102 @@
+{
+  "accounts_ready": {
+    "status": "pass",
+    "admin_role": "owner"
+  },
+  "default_text_download": {
+    "status": "pass",
+    "http": 200,
+    "sha256": "69be2fc059babb3df325c030fa02ef03437e22ad90405057c93ed634542619d9",
+    "matches_upload": true
+  },
+  "default_png_download": {
+    "status": "pass",
+    "http": 200,
+    "sha256": "11f0bf578b73ab71611eef45b9abd31a0f6a3e59ac8199179356c231896b3878",
+    "matches_upload": true
+  },
+  "watermark_text": {
+    "status": "pass",
+    "http": 200,
+    "body_unchanged": true,
+    "header_present": true
+  },
+  "watermark_png": {
+    "status": "pass",
+    "http": 200,
+    "content_type": "image/png",
+    "body_differs": true,
+    "white_pixel_darker": true,
+    "stored_object_is_original": true,
+    "header_present": true
+  },
+  "org_downloads_disabled": {
+    "status": "pass",
+    "file_http": 403,
+    "folder_http": 403,
+    "batch_http": 403,
+    "file_is_payload": false,
+    "folder_is_zip": false,
+    "batch_is_zip": false
+  },
+  "user_download_denied": {
+    "status": "pass",
+    "http": 403,
+    "body_is_payload": false
+  },
+  "user_a_own_download": {
+    "status": "pass",
+    "http": 200,
+    "matches_upload": true
+  },
+  "download_limit": {
+    "status": "pass",
+    "statuses": [
+      200,
+      200,
+      403
+    ],
+    "tally": 2,
+    "max": 2
+  },
+  "max_zero": {
+    "status": "pass",
+    "http": 403,
+    "tally": 0,
+    "body_is_payload": false
+  },
+  "user_policy_write": {
+    "status": "pass",
+    "http": 403,
+    "flags_unchanged": true
+  },
+  "parallel_limit": {
+    "status": "pass",
+    "statuses": [
+      200,
+      403
+    ],
+    "tally": 1
+  },
+  "https_local": {
+    "status": "pass",
+    "version": "0.10.1",
+    "curl_exit": 0,
+    "scope": "loopback"
+  },
+  "https_public": {
+    "status": "not_run",
+    "reason": "cloudflared is not installed"
+  },
+  "aes256": {
+    "status": "pass",
+    "before": [
+      "mc: <ERROR> Unable to get encryption info. The server side encryption configuration was not found."
+    ],
+    "after": [
+      "{\"status\":\"success\",\"name\":\"955d75a567cd32266f80e9eba4e436627db6405c9ed8504cd3ef0592811057d7.blob\",\"lastModified\":\"2026-11-29T09:01:12Z\",\"size\":51,\"etag\":\"d10d6fb5fa3290f4f4d0e07e3f548a80\",\"type\":\"file\",\"metadata\":{\"Content-Type\":\"application/octet-stream\",\"X-Amz-Server-Side-Encryption\":\"AES256\"},\"checksum\":{\"CRC32\":\"0UOCEA==\"}}"
+    ],
+    "plaintext_matches": true,
+    "objects_uploaded_before_switch": "not_claimed_encrypted"
+  }
+}
