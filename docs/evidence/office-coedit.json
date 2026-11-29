@@ -1,0 +1,77 @@
+{
+  "code": {
+    "image": "collabora/code:26.04.6.2.1",
+    "digest": "collabora/code@sha256:a2f5d4e88addd46033d8440f7a13b82f7e6fe444bf8c6b5a3eadc789f0b5342b",
+    "image_id": "sha256:a2f5d4e88addd46033d8440f7a13b82f7e6fe444bf8c6b5a3eadc789f0b5342b"
+  },
+  "base_url": "http://127.0.0.1:8086",
+  "users": [
+    "user-a",
+    "foundation-admin"
+  ],
+  "formats": {
+    "docx": {
+      "status": "pass",
+      "file_id": "11a6323f-09ca-4245-abf0-b73af426d120",
+      "filename": "coedit-mx1mgbbj.docx",
+      "markers": [
+        "ALPHADOCX",
+        "BETADOCX"
+      ],
+      "both_open_at": "2026-11-29T09:13:29.359Z",
+      "joined": true,
+      "download_http": 200,
+      "bytes": 5086,
+      "both_markers_in_original": true,
+      "reopened_editor": true,
+      "reopen_characters": null,
+      "reopen_same_file_id": true,
+      "reopen_has_alpha": true,
+      "reopen_has_beta": true,
+      "file_id_unchanged": true
+    },
+    "xlsx": {
+      "status": "pass",
+      "file_id": "b216f3de-8743-4a5c-8318-40fee12e7b2f",
+      "filename": "coedit-mx1mgbbj.xlsx",
+      "markers": [
+        "ALPHA-XLSX",
+        "BETA-XLSX"
+      ],
+      "both_open_at": "2026-11-29T09:13:38.015Z",
+      "download_http": 200,
+      "bytes": 5585,
+      "both_markers_in_original": true,
+      "reopened_editor": true,
+      "reopen_characters": null,
+      "reopen_same_file_id": true,
+      "reopen_has_alpha": true,
+      "reopen_has_beta": true,
+      "file_id_unchanged": true
+    },
+    "pptx": {
+      "status": "pass",
+      "file_id": "8bf43b20-3492-4929-a9a1-e19c23c5514b",
+      "filename": "coedit-mx1mgbbj.pptx",
+      "markers": [
+        "ALPHAPPTX",
+        "BETAPPTX"
+      ],
+      "both_open_at": "2026-11-29T09:13:42.968Z",
+      "download_http": 200,
+      "bytes": 8903,
+      "both_markers_in_original": true,
+      "reopened_editor": true,
+      "reopen_characters": null,
+      "reopen_same_file_id": true,
+      "reopen_has_alpha": true,
+      "reopen_has_beta": true,
+      "file_id_unchanged": true
+    }
+  },
+  "expected_client_network": {
+    "status": "untested",
+    "note": "This run has no public HTTPS name, so a client network outside the machine was not tested."
+  },
+  "browser_coedit": "pass"
+}

@@ -1,0 +1,90 @@
+{
+  "base_url": "http://127.0.0.1:8086",
+  "discovery_url": "http://127.0.0.1:9980/hosting/discovery",
+  "blocked": null,
+  "items": {
+    "discovery_formats": {
+      "status": "pass",
+      "http": 200,
+      "xml": true,
+      "docx": true,
+      "xlsx": true,
+      "pptx": true
+    },
+    "upload_three_formats": {
+      "status": "pass",
+      "http": {
+        "docx": 201,
+        "xlsx": 201,
+        "pptx": 201
+      },
+      "file_ids": {
+        "docx": "db0d8b24-feba-4c19-a4fe-642d038b886b",
+        "xlsx": "43eed9ab-3081-449a-b1cf-93adaf8bcc2d",
+        "pptx": "04d348ee-939c-40ea-abd3-b27e2c6df009"
+      }
+    },
+    "shared_drive_members": {
+      "status": "pass",
+      "drive_id": "9e40b66d-b617-4ea2-9778-a415574b122a",
+      "editor_http": 201,
+      "viewer_http": 201,
+      "editor_lists_drive": true,
+      "viewer_lists_drive": true,
+      "stranger_lists_drive": false
+    },
+    "editor_host_path": {
+      "status": "pass",
+      "http": 200,
+      "host_http": 200,
+      "path_prefix": "/wopi/edit/",
+      "host_form": true
+    },
+    "editor_url_unauthorized": {
+      "status": "pass",
+      "http": 401,
+      "error_type": "Unauthorized"
+    },
+    "editor_url_no_grant": {
+      "status": "pass",
+      "http": 404,
+      "error_type": null
+    },
+    "viewer_put_denied": {
+      "status": "pass",
+      "editor_http": 200,
+      "check_file_info_http": 200,
+      "user_can_write": false,
+      "put_http": 401
+    },
+    "revoke_denies_token": {
+      "status": "pass",
+      "remove_http": 204,
+      "check_file_info_http": 404
+    },
+    "putfile_original_file": {
+      "status": "pass",
+      "file_id": "db0d8b24-feba-4c19-a4fe-642d038b886b",
+      "file_id_unchanged": true,
+      "put_http": 200,
+      "get_http": 200,
+      "byte_length": 41,
+      "put_sha256": "33c8b2e9e3a3a05acf9f1b01aa51515b137d3c28801ed2755fa0bf2b60a69df5",
+      "get_sha256": "33c8b2e9e3a3a05acf9f1b01aa51515b137d3c28801ed2755fa0bf2b60a69df5",
+      "bytes_match": true,
+      "still_listed": true
+    },
+    "code_image": {
+      "status": "pass",
+      "image": "collabora/code:26.04.6.2.1"
+    },
+    "browser_coedit": {
+      "status": "untested",
+      "note": "This script does not open two browsers on one file."
+    },
+    "expected_client_network": {
+      "status": "untested",
+      "note": "This run does not use a public HTTPS name."
+    }
+  }
+}

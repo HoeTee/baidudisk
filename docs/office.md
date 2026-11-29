@@ -22,7 +22,7 @@ bash scripts/office-up.sh
 
 1. 把 WOPI 开关写到 `.foundation/office.env`。该目录已在 `.gitignore` 中。
 2. 调用 `scripts/foundation-up.sh restart-oxicloud`，让已经在跑的 OxiCloud 读到这个文件。没有 `office.env` 时，第 4 章生成的环境变量保持原样。
-3. 启动容器 `baidudisk-code`，把 `9980` 发布在 `127.0.0.1`。Collabora 回连网盘时用的地址是 `http://host.docker.internal:8086`。
+3. 启动容器 `baidudisk-code`，把 `9980` 只发布在 `127.0.0.1`。浏览器仍打开 `http://127.0.0.1:8086`。这次测试把 OxiCloud 绑到 `0.0.0.0:8086`，容器经 `host.docker.internal:8086` 回连。没有 `office.env` 时，第 4 章仍只绑 `127.0.0.1`。容器需要 `SYS_ADMIN` 和放开的 seccomp，否则 CODE 建不起文档沙箱。这只用于本机测试容器。
 
 再执行一次会删掉并重建同名容器。这个容器没有数据卷。
 
@@ -55,8 +55,26 @@ OxiCloud 或 Collabora 没有应答时，各项都写成 `untested`，进程以�
 
 进程退出码只看脚本打到服务器的那些项。某一项不是 `pass` 时，进程以非零退出。
 
-## 这份检查不证明的事
+`office-check.py` 里的 PutFile 只证明文件 id 不变、字节能原样取回。那次写入的不是办公文档，不能拿去打开。`browser_coedit` 在这份 JSON 里保持 `untested`，因为这个脚本不开浏览器。退出码是 0 也不表示两个人已经同时编辑。
 
-浏览器里两个人同时编辑同一个文件，要另做证明。`browser_coedit` 保持 `untested`。退出码是 0 也不表示这项通过。
+## 两个人同时编辑
 
-从预期的客户端网络打开公网 HTTPS 域名，这次没有测。`expected_client_network` 保持 `untested`。
+先跑完上面的 `office-up.sh` 和 `office-check.py`，让共享盘 `office-check` 存在，并且 `user-a` 是 editor。本机要有 Chrome。`playwright-core` 默认从 `/tmp/coedit/node_modules/playwright-core` 加载，也可以用 `PLAYWRIGHT_CORE` 指到别的路径。
+
+```bash
+node scripts/office-coedit.mjs
+```
+
+脚本用两个浏览器上下文分别进入 `user-a` 和 `foundation-admin`。它把 `docx`、`xlsx`、`pptx` 上传到同一个共享盘，两人同时打开同一文件，各自写入标记，再保存。通过条件是：解压 `GET /api/files/{id}` 得到的原文件，两个标记都在里面，文件 id 没变；关掉编辑器再打开，再次下载仍是这两个标记。
+
+`docx` 写在同一段。`xlsx` 写在相邻单元格。`pptx` 写在同一张幻灯片的两个文本框：第二个人再点同一个文本框时，按键没有进文档。
+
+结果在 `docs/evidence/office-coedit.json`。截图在同目录。三项都是 `pass` 时进程才退出 0。`expected_client_network` 在这份结果里仍是 `untested`。
+
+这次跑通用的镜像是 `collabora/code:26.04.6.2.1`。容器里的进程报 `coolwsd 26.04.6.2`。`docker image inspect` 给出的 RepoDigest 和镜像 Id 都是 `sha256:a2f5d4e88addd46033d8440f7a13b82f7e6fe444bf8c6b5a3eadc789f0b5342b`。发现文档里的浏览器目录是 `38e5d6ebeb`。
+
+OxiCloud 日志里，这三份文件的 `POST /wopi/files/{id}/contents` 来自 `172.17.0.2`，也就是 CODE 容器。摘录在 `docs/evidence/office-callback.txt`，里面没有令牌。
+
+## 这次没有测到的
+
+没有公网 HTTPS 域名，所以没有从预期的客户端网络打开部署地址。`expected_client_network` 不是通过。CODE 只证明这条测试路径。检查通过不能当作上线批准，也不能当作采购付费版的批准。
