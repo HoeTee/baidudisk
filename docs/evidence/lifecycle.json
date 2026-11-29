@@ -1,16 +1,28 @@
 {
   "build_result": "ok",
+  "controls_in_front": false,
   "items": {
+    "batch_delete_enters_trash": {
+      "back_in_listing": true,
+      "delete_http": 200,
+      "in_trash": true,
+      "left_listing": true,
+      "restore_http": 200,
+      "result": "pass",
+      "upload_http": 201
+    },
     "operations_incomplete_download": {
       "abort_added_download_row": 0,
       "abort_http": 200,
       "abort_list_http": 200,
       "abort_upload_http": 201,
+      "acceptance": "conditionally_passed",
       "anonymous_download_http": 401,
       "anonymous_download_rows": 0,
       "result": "pass"
     },
     "operations_upload_download_delete": {
+      "acceptance": "conditionally_passed",
       "admin_filter_http": 200,
       "admin_filter_sees_actor": true,
       "delete_list_http": 200,
@@ -24,12 +36,14 @@
       "upload_logged": 1
     },
     "trash_cleanup_boundary": {
+      "acceptance": "conditionally_passed",
       "delete_http": [
         204,
         204
       ],
       "job_http": 200,
       "job_ok": true,
+      "measured_by": "replay of trashed_at, not wall-clock waiting",
       "old_file_http": 404,
       "old_gone": true,
       "old_restore_http": 404,
@@ -68,6 +82,7 @@
       "retention_seconds": 7776000
     },
     "unauthenticated_and_cross_user_operations": {
+      "acceptance": "conditionally_passed",
       "operations_http": 401,
       "other_actor_filter_http": 403,
       "other_user_upload_http": 201,
@@ -99,14 +114,36 @@
       "live_is_restored_content": true,
       "restore_http": 200,
       "result": "pass"
+    },
+    "webdav_delete_enters_trash": {
+      "back_in_listing": true,
+      "delete_http": 204,
+      "href": "/webdav/lifecycle-webdav-1795949075.bin",
+      "in_trash": true,
+      "left_listing": true,
+      "list_http": 200,
+      "propfind_http": 207,
+      "restore_http": 200,
+      "result": "pass",
+      "upload_http": 201
     }
   },
+  "public_https": "untested",
+  "review_notes": [
+    "single-file delete into the recycle bin: passed",
+    "90-day cleanup by replaying trashed_at (91 days vs 89 days): conditionally passed; this was not measured by real wall-clock waiting",
+    "web version history boundary C000 to C100: passed",
+    "operation logs: conditionally passed",
+    "POST /api/batch/files/delete and native WebDAV DELETE stay not passed unless this run's batch_delete_enters_trash and webdav_delete_enters_trash items are pass",
+    "a server_port of 8086 with controls_in_front false is OxiCloud directly on loopback 8086, and is not a pass behind the controls entry",
+    "public HTTPS remains untested"
+  ],
   "server_port": 8086,
   "serving_patched_binary": true,
   "spec_version_date": "2026-11-29",
   "summary": {
-    "pass": 10
+    "pass": 12
   },
-  "tested_commit": "54a438c078be5308a1d18411b19a1457408f6f7d",
+  "tested_commit": "4939b6491aec62f9393dd46a5e489b188d95f1df",
   "timezone": "Asia/Shanghai"
 }

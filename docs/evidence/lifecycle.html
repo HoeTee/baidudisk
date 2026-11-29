@@ -12,7 +12,7 @@
 </head>
 <body>
   <h1>生命周期验收</h1>
-  <p>SPEC 版本日期是 2026-11-29，时区 Asia/Shanghai。分支 <code>cursor/lifecycle-trash-versions-logs-18cb</code>。基线 <code>aee0d5134aba6216a232bc492c73ddd7655332bf</code>。这次复跑的代码提交是 <code>54a438c078be5308a1d18411b19a1457408f6f7d</code>，它已经变基到主干 <code>e94cab7a3dbd0ed3555cfd51b1de8417617a9ce7</code>。这项报告不合并到主干。</p>
+  <p>SPEC 版本日期是 2026-11-29，时区 Asia/Shanghai。分支 <code>cursor/lifecycle-trash-versions-logs-18cb</code>。基线 <code>aee0d5134aba6216a232bc492c73ddd7655332bf</code>。这次复跑的代码提交是 <code>4939b6491aec62f9393dd46a5e489b188d95f1df</code>，它已经变基到主干 <code>280a0a858b09df27a8918894b61fb305818c8210</code>。这项报告不合并到主干。更早的 <code>54a438c078be5308a1d18411b19a1457408f6f7d</code> 不是这次复跑。</p>
   <h2>怎么复跑</h2>
   <ol>
     <li>在仓库根目录执行 <code>bash scripts/lifecycle-check.sh</code>。</li>
@@ -20,25 +20,35 @@
     <li>结果写入 <code>docs/evidence/lifecycle.json</code>。口令、令牌和密钥不写入该文件。</li>
   </ol>
   <h2>2026-11-29 这次运行</h2>
-  <p>环境是这台云端虚拟机。Rust 是 1.100.1。服务进程是 <code>third_party/oxicloud/target/release/oxicloud</code>。这台机器没有启动 controls，所以 OxiCloud 仍监听 <code>127.0.0.1:8086</code>，证据里的 <code>server_port</code> 是 8086。脚本会保留已有的 <code>OXICLOUD_SERVER_PORT</code>。controls 把 OxiCloud 放到 18086 之后，再跑这条验收不会把它改回 8086。网页包是 <code>assets/index-CggJAUsg.js</code>。十项结果都是 pass。</p>
+  <p>环境是这台云端虚拟机。Rust 是 1.100.1。服务进程是 <code>third_party/oxicloud/target/release/oxicloud</code>。这台机器没有启动 controls。<code>server_port</code> 是 8086，OxiCloud 直接绑在 loopback 8086。<code>controls_in_front</code> 是 false。这不是 controls 入口 8086/8443 后面的通过。公开 HTTPS 仍是 untested。脚本会保留已有的 <code>OXICLOUD_SERVER_PORT</code>，所以 controls 把 OxiCloud 放到 18086 之后，再跑这条验收不会把它改回 8086。网页包是 <code>assets/index-Ck4g3Eea.js</code>。</p>
   <table>
     <thead><tr><th>项</th><th>结果</th><th>看到的事实</th></tr></thead>
     <tbody>
       <tr><td>删除后离开普通列表并进入回收站</td><td>pass</td><td>删除返回 204，列表里没有该文件，回收站里有。</td></tr>
       <tr><td>保留期内恢复</td><td>pass</td><td>恢复返回 200，文件回到列表，回收站里没有。</td></tr>
       <tr><td>保留 90 天</td><td>pass</td><td><code>expires_at</code> 与 <code>trashed_at</code> 相差 7776000 秒。</td></tr>
-      <tr><td>90 天清理边界</td><td>pass</td><td>把 <code>trashed_at</code> 改到 91 天前的文件，在 <code>POST /api/admin/jobs/trash_cleanup/trigger</code> 之后返回 404。89 天前的文件仍在回收站。</td></tr>
+      <tr><td>90 天清理边界</td><td>conditionally passed</td><td>重放 <code>trashed_at</code>：91 天前的文件在 <code>POST /api/admin/jobs/trash_cleanup/trigger</code> 之后返回 404，89 天前的文件仍在回收站。这不是墙钟等待测到的。</td></tr>
       <tr><td>别人的回收站</td><td>pass</td><td>用户 B 的列表里没有用户 A 的条目，恢复返回 404。</td></tr>
-      <tr><td>最近 100 个版本</td><td>pass</td><td>创建 C0 再替换 100 次后，列表 100 条，当前是 C100 和版本 101，C0 不在列表里。版本 2 的时间早于当前版本。</td></tr>
+      <tr><td>最近 100 个版本</td><td>pass</td><td>创建 C000 再替换到 C100。列表 100 条，当前内容是 C100。C000 不在列表里。版本 2 的时间早于当前版本。</td></tr>
       <tr><td>恢复历史版本</td><td>pass</td><td>恢复版本 50 后，当前内容是 C049，被换下的 C100 仍在列表里。</td></tr>
-      <tr><td>上传、下载、删除记录</td><td>pass</td><td>三项各有一条完成记录。管理员可以按操作者过滤。</td></tr>
+      <tr><td>上传、下载、删除记录</td><td>conditionally passed</td><td>上传、完整下载和删除各有记录。未完成的下载没有记录。独立复查把操作记录标成 conditionally passed，这里不把它写成无条件通过。</td></tr>
       <tr><td>未完成的下载</td><td>pass</td><td>未登录下载返回 401 且没有记录。读了 1 字节后断开的 11MB 下载没有记录。打开历史版本并读完会记一条下载，这次记了 101 条。</td></tr>
       <tr><td>未登录和越权</td><td>pass</td><td>回收站、版本和操作记录在没有令牌时返回 401。用户 A 查询用户 B 的记录返回 403。</td></tr>
+      <tr><td>批量删除进回收站</td><td>pass</td><td><code>POST /api/batch/files/delete</code> 返回 200。文件离开列表，出现在回收站，恢复返回 200。</td></tr>
+      <tr><td>原生 WebDAV DELETE 进回收站</td><td>pass</td><td>PROPFIND 返回 207，路径是 <code>/webdav/lifecycle-webdav-1795949075.bin</code>。DELETE 返回 204。文件离开列表，出现在回收站，恢复返回 200。</td></tr>
     </tbody>
   </table>
   <h2>网页</h2>
-  <p>Chrome 打开 Astryx 页面，登录用户 A。删除、恢复、保存新版本、打开旧版本和操作记录都按上面的接口行为发生。390px 宽度下，回收站的保留时间和版本时间都能读完，顶栏按钮换行，不再被截成省略号。</p>
-  <h2>没有测成通过的边界</h2>
-  <p><code>POST /api/batch/files/delete</code> 和原生 WebDAV DELETE 仍然直接删除，不进回收站。这次验收没有把这两条标成通过。</p>
+  <p>更早一次 Chrome 检查覆盖了删除、恢复、保存新版本、打开旧版本和操作记录。这次变基后的页面包包含预览、查看内容、成员配额、批量上传、编辑、传输管控、分享、打开、统计、回收站和版本历史。这次没有再在浏览器里点分享页签。</p>
+  <h2>独立复查用语</h2>
+  <ul>
+    <li>single-file delete into the recycle bin: passed</li>
+    <li>90-day cleanup by replaying trashed_at (91 days vs 89 days): conditionally passed. It must not be written as if it was measured by real wall-clock waiting.</li>
+    <li>web version history boundary C000 to C100: passed</li>
+    <li>operation logs: conditionally passed</li>
+    <li>Before this run, POST /api/batch/files/delete and native WebDAV DELETE still hard-deleted and were not passed. This run changed both to the recycle bin and retested them. Both items are pass in docs/evidence/lifecycle.json.</li>
+    <li>The previous run's server_port=8086 was without controls, OxiCloud directly on loopback 8086, and must not be described as a pass behind the controls entry. This run is the same: server_port 8086, controls_in_front false.</li>
+    <li>public HTTPS remains untested</li>
+  </ul>
 </body>
 </html>
