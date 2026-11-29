@@ -159,7 +159,7 @@ export default function TransferControls({
         onLogout()
         return
       }
-      if (result.status !== 204) {
+      if (result.status !== 200) {
         onError(failureText(result.status))
         return
       }
