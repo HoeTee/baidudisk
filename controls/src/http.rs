@@ -16,7 +16,7 @@ use hyper_util::rt::TokioExecutor;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::classify::classify;
+use crate::classify::classify_read;
 use crate::classify::{push_ids, query_file_ids, Class, EgressOp, PolicyOp};
 use crate::decide::{decide, DenialReason};
 use crate::store::{Store, StoreError};
@@ -43,6 +43,7 @@ type ProxyClient = Client<HttpConnector, Body>;
 pub struct App {
     store: Store,
     upstream: String,
+    archive: String,
     client: ProxyClient,
 }
 
@@ -144,9 +145,18 @@ enum Buffered {
 
 impl App {
     pub fn new(store: Store, upstream: impl Into<String>) -> Self {
+        Self::with_archive(store, upstream, "http://127.0.0.1:8090")
+    }
+
+    pub fn with_archive(
+        store: Store,
+        upstream: impl Into<String>,
+        archive: impl Into<String>,
+    ) -> Self {
         Self {
             store,
             upstream: upstream.into().trim_end_matches('/').to_string(),
+            archive: archive.into().trim_end_matches('/').to_string(),
             client: proxy_client(),
         }
     }
@@ -170,7 +180,15 @@ async fn handle(State(app): State<App>, request: axum::extract::Request) -> Resp
     let method = request.method().as_str().to_string();
     let path = request.uri().path().to_string();
     let query = request.uri().query().map(str::to_string);
-    match classify(&method, &path, query.as_deref()) {
+    if path == "/api/archives" || path.starts_with("/api/archives/") {
+        return forward_base(&app, request, &app.archive).await;
+    }
+    let range = request
+        .headers()
+        .get("range")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    match classify_read(&method, &path, query.as_deref(), range.as_deref()) {
         Class::Forward => forward(&app, request, None).await,
         Class::Policy(op) => policy(&app, op, request).await,
         Class::Egress(op) => egress(&app, op, request).await,
@@ -334,7 +352,7 @@ async fn egress(app: &App, op: EgressOp, request: axum::extract::Request) -> Res
         return deny(reason);
     }
     match op {
-        EgressOp::OrgUser => forward_parts(app, parts, body, None).await,
+        EgressOp::OrgUser => forward_parts(app, parts, body, &app.upstream, None).await,
         EgressOp::SingleFile(file) => single_file(app, caller, parts, body, file).await,
         EgressOp::Batch => batch(app, caller, parts, body).await,
         EgressOp::Folder(folder) => folder_zip(app, caller, parts, body, folder).await,
@@ -377,7 +395,7 @@ async fn single_file(
         Ok(reserved) => reserved,
         Err(response) => return response,
     };
-    let response = forward_parts(app, parts, body, label).await;
+    let response = forward_parts(app, parts, body, &app.upstream, label).await;
     release_unless_counted(app, user_id, &reserved, response.status()).await;
     response
 }
@@ -413,7 +431,7 @@ async fn batch(
         Ok(reserved) => reserved,
         Err(response) => return response,
     };
-    let response = forward_parts(app, parts, body, None).await;
+    let response = forward_parts(app, parts, body, &app.upstream, None).await;
     release_unless_counted(app, user_id, &reserved, response.status()).await;
     response
 }
@@ -458,7 +476,7 @@ async fn folder_zip(
         Ok(reserved) => reserved,
         Err(response) => return response,
     };
-    let response = forward_parts(app, parts, body, None).await;
+    let response = forward_parts(app, parts, body, &app.upstream, None).await;
     release_unless_counted(app, user_id, &reserved, response.status()).await;
     response
 }
@@ -556,14 +574,29 @@ async fn release_all(app: &App, user: Option<Uuid>, reserved: &[Uuid]) {
 }
 
 async fn forward(app: &App, request: axum::extract::Request, label: Option<String>) -> Response {
+    let base = app.upstream.clone();
+    forward_base_labeled(app, request, &base, label).await
+}
+
+async fn forward_base(app: &App, request: axum::extract::Request, base: &str) -> Response {
+    forward_base_labeled(app, request, base, None).await
+}
+
+async fn forward_base_labeled(
+    app: &App,
+    request: axum::extract::Request,
+    base: &str,
+    label: Option<String>,
+) -> Response {
     let (parts, body) = request.into_parts();
-    forward_parts(app, parts, body, label).await
+    forward_parts(app, parts, body, base, label).await
 }
 
 async fn forward_parts(
     app: &App,
     parts: axum::http::request::Parts,
     body: Body,
+    base: &str,
     label: Option<String>,
 ) -> Response {
     let path = path_and_query(&parts.uri);
@@ -571,7 +604,7 @@ async fn forward_parts(
     let method = parts.method;
     let upstream = match app
         .client
-        .request(upstream_request(app, method.clone(), &path, headers, body))
+        .request(upstream_request(base, method.clone(), &path, headers, body))
         .await
     {
         Ok(response) => response,
@@ -587,13 +620,13 @@ async fn forward_parts(
 }
 
 fn upstream_request(
-    app: &App,
+    base: &str,
     method: Method,
     path: &str,
     headers: HeaderMap,
     body: Body,
 ) -> hyper::Request<Body> {
-    let uri: Uri = format!("{}{}", app.upstream, path)
+    let uri: Uri = format!("{base}{path}")
         .parse()
         .unwrap_or_else(|_| Uri::from_static("http://127.0.0.1/"));
     let mut request = hyper::Request::builder()
@@ -779,7 +812,7 @@ impl App {
         limit: usize,
     ) -> Result<SmallResponse, ()> {
         let method = Method::from_bytes(method.as_bytes()).map_err(|_| ())?;
-        let request = upstream_request(self, method, path, headers, body);
+        let request = upstream_request(&self.upstream, method, path, headers, body);
         let response = self.client.request(request).await.map_err(|_| ())?;
         let status = response.status();
         let limited = http_body_util::Limited::new(response.into_body(), limit);
@@ -1070,6 +1103,17 @@ mod tests {
         token: Option<&str>,
         body: &[u8],
     ) -> (StatusCode, HeaderMap, Bytes) {
+        call_range(stack, method, path, token, body, None).await
+    }
+
+    async fn call_range(
+        stack: &Stack,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: &[u8],
+        range: Option<&str>,
+    ) -> (StatusCode, HeaderMap, Bytes) {
         let uri: Uri = format!("http://{}{path}", stack.controls).parse().unwrap();
         let mut request = hyper::Request::builder()
             .method(method)
@@ -1081,6 +1125,11 @@ mod tests {
                 "authorization",
                 HeaderValue::from_str(&format!("Bearer {token}")).unwrap(),
             );
+        }
+        if let Some(range) = range {
+            request
+                .headers_mut()
+                .insert("range", HeaderValue::from_str(range).unwrap());
         }
         let response = stack.client.request(request).await.unwrap();
         let status = response.status();
@@ -1400,6 +1449,84 @@ mod tests {
         release.send(()).unwrap();
         let second = body.frame().await.unwrap().unwrap();
         assert_eq!(second.into_data().unwrap().as_ref(), b"WORLD");
+    }
+
+    #[tokio::test]
+    async fn inline_preview_is_not_counted_or_blocked() {
+        let store = Store::memory();
+        store.set_enterprise(true, false).await.unwrap();
+        let file = Uuid::parse_str(TEXT_ID).unwrap();
+        store.set_file(file, true, Some(0)).await.unwrap();
+        let stack = boot(store).await;
+        let user = Uuid::parse_str(USER_ID).unwrap();
+        let preview = format!("/api/files/{TEXT_ID}?inline=true&original=true");
+        let (status, headers, body) =
+            call(&stack, "GET", &preview, Some("user-b"), b"").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body.as_ref(), TEXT_BODY);
+        assert!(headers.get("x-baidudisk-watermark").is_none());
+        assert_eq!(stack.store.tally(user, file).await.unwrap(), 0);
+        let (status, _, body) = call(
+            &stack,
+            "GET",
+            &format!("/api/files/{TEXT_ID}"),
+            Some("user-b"),
+            b"",
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_ne!(body.as_ref(), TEXT_BODY);
+        assert_eq!(stack.store.tally(user, file).await.unwrap(), 0);
+        let hits = stack.hits.lock().await.clone();
+        assert!(hits.iter().any(|hit| hit == &format!("GET /api/files/{TEXT_ID}")));
+    }
+
+    #[tokio::test]
+    async fn range_read_is_not_counted_or_watermarked() {
+        let store = Store::memory();
+        store.set_enterprise(true, false).await.unwrap();
+        let file = Uuid::parse_str(TEXT_ID).unwrap();
+        store.set_file(file, false, Some(0)).await.unwrap();
+        let stack = boot(store).await;
+        let user = Uuid::parse_str(USER_ID).unwrap();
+        let (status, headers, body) = call_range(
+            &stack,
+            "GET",
+            &format!("/api/files/{TEXT_ID}"),
+            Some("user-b"),
+            b"",
+            Some("bytes=0-3"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body.as_ref(), TEXT_BODY);
+        assert!(headers.get("x-baidudisk-watermark").is_none());
+        assert_eq!(stack.store.tally(user, file).await.unwrap(), 0);
+        stack.store.set_enterprise(true, true).await.unwrap();
+        stack.store.set_file(file, true, Some(1)).await.unwrap();
+        let (status, headers, _) = call_range(
+            &stack,
+            "GET",
+            &format!("/api/files/{TEXT_ID}"),
+            Some("user-b"),
+            b"",
+            Some("bytes=0-1023"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(headers.get("x-baidudisk-watermark").is_none());
+        assert_eq!(stack.store.tally(user, file).await.unwrap(), 0);
+        let (status, _, body) = call(
+            &stack,
+            "GET",
+            &format!("/api/files/{TEXT_ID}"),
+            Some("user-b"),
+            b"",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body.as_ref(), TEXT_BODY);
+        assert_eq!(stack.store.tally(user, file).await.unwrap(), 1);
     }
 
     #[test]

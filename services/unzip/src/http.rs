@@ -18,14 +18,21 @@ const RANGE_WINDOW: u64 = 1024 * 1024;
 
 #[derive(Clone)]
 pub struct App {
-    upstream: String,
+    file_upstream: String,
+    proxy_upstream: String,
     permits: Arc<Semaphore>,
 }
 
 impl App {
     pub fn new(upstream: impl Into<String>) -> Self {
+        let upstream = upstream.into().trim_end_matches('/').to_string();
+        Self::split(upstream.clone(), upstream)
+    }
+
+    pub fn split(file_upstream: impl Into<String>, proxy_upstream: impl Into<String>) -> Self {
         Self {
-            upstream: upstream.into().trim_end_matches('/').to_string(),
+            file_upstream: file_upstream.into().trim_end_matches('/').to_string(),
+            proxy_upstream: proxy_upstream.into().trim_end_matches('/').to_string(),
             permits: Arc::new(Semaphore::new(2)),
         }
     }
@@ -55,7 +62,7 @@ async fn list_route(
         Ok(permit) => permit,
         Err(_) => return error_response(&ArchiveError::ResourceLimit("busy")),
     };
-    let upstream = app.upstream.clone();
+    let upstream = app.file_upstream.clone();
     let token = match bearer(&headers) {
         Ok(token) => token.to_string(),
         Err(error) => return error_response(&error),
@@ -96,7 +103,7 @@ async fn extract_route(
         Ok(permit) => permit,
         Err(_) => return error_response(&ArchiveError::ResourceLimit("busy")),
     };
-    let upstream = app.upstream.clone();
+    let upstream = app.file_upstream.clone();
     let token = match bearer(&headers) {
         Ok(token) => token.to_string(),
         Err(error) => return error_response(&error),
@@ -124,7 +131,7 @@ async fn stream_entry(
         Ok(permit) => permit,
         Err(_) => return error_response(&ArchiveError::ResourceLimit("busy")),
     };
-    let upstream = app.upstream.clone();
+    let upstream = app.file_upstream.clone();
     let token = match bearer(&headers) {
         Ok(token) => token.to_string(),
         Err(error) => return error_response(&error),
@@ -492,7 +499,7 @@ async fn proxy(State(app): State<App>, request: axum::extract::Request) -> Respo
         .path_and_query()
         .map(|value| value.as_str())
         .unwrap_or("/");
-    let url = format!("{}{path}", app.upstream);
+    let url = format!("{}{path}", app.proxy_upstream);
     let method = request.method().clone();
     let headers = request.headers().clone();
     let stream = request.into_body().into_data_stream();

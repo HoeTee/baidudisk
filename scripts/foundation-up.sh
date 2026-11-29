@@ -13,6 +13,8 @@ MINIO_URL="https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T1
 MINIO_SHA256="7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f"
 MC_URL="https://github.com/minio/mc/releases/download/RELEASE.2025-08-13T08-35-41Z/mc.linux-amd64.RELEASE.2025-08-13T08-35-41Z"
 MC_SHA256="01f866e9c5f9b87c2b09116fa5d7c06695b106242d829a8bb32990c00312e891"
+# OxiCloud's own bind port. Alone, the default 8086 is also the browser port.
+# scripts/controls-up.sh sets this to 18086. Then 8086 is controls, not OxiCloud.
 OXICLOUD_PORT="${BAIDUDISK_OXICLOUD_PORT:-8086}"
 
 if [[ -f /exec-daemon/tmux.portal.conf ]]; then

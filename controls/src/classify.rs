@@ -28,12 +28,21 @@ pub enum EgressOp {
 }
 
 pub fn classify(method: &str, path: &str, query: Option<&str>) -> Class {
+    classify_read(method, path, query, None)
+}
+
+pub fn classify_read(
+    method: &str,
+    path: &str,
+    query: Option<&str>,
+    range: Option<&str>,
+) -> Class {
     let method = method.to_ascii_uppercase();
     let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     if segments.first() == Some(&"api") && segments.get(1) == Some(&"controls") {
         return Class::Policy(policy_op(&method, &segments));
     }
-    if let Some(op) = egress_op(&method, &segments, query) {
+    if let Some(op) = egress_op(&method, &segments, query, range) {
         return Class::Egress(op);
     }
     Class::Forward
@@ -58,7 +67,12 @@ fn policy_op(method: &str, segments: &[&str]) -> PolicyOp {
     }
 }
 
-fn egress_op(method: &str, segments: &[&str], query: Option<&str>) -> Option<EgressOp> {
+fn egress_op(
+    method: &str,
+    segments: &[&str],
+    query: Option<&str>,
+    range: Option<&str>,
+) -> Option<EgressOp> {
     if segments.first() == Some(&"webdav") && (method == "GET" || method == "HEAD") {
         return Some(EgressOp::OrgUser);
     }
@@ -81,6 +95,8 @@ fn egress_op(method: &str, segments: &[&str], query: Option<&str>) -> Option<Egr
         && segments[1] == "files"
         && (method == "GET" || method == "HEAD")
         && !metadata_only(query)
+        && !inline_preview(query)
+        && !range_read(range)
     {
         return parse_uuid(segments[2]).map(EgressOp::SingleFile);
     }
@@ -92,16 +108,25 @@ fn parse_uuid(value: &str) -> Option<Uuid> {
 }
 
 fn metadata_only(query: Option<&str>) -> bool {
+    query_is(query, "metadata", |value| value == "true" || value == "1")
+}
+
+fn inline_preview(query: Option<&str>) -> bool {
+    query_is(query, "inline", |value| value == "true")
+}
+
+fn range_read(range: Option<&str>) -> bool {
+    range.is_some_and(|value| !value.trim().is_empty())
+}
+
+fn query_is(query: Option<&str>, name: &str, accept: impl Fn(&str) -> bool) -> bool {
     let Some(query) = query else {
         return false;
     };
     for pair in query.split('&') {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if decode_query(key) == "metadata" {
-            let value = decode_query(value);
-            if value == "true" || value == "1" {
-                return true;
-            }
+        if decode_query(key) == name && accept(&decode_query(value)) {
+            return true;
         }
     }
     false
@@ -199,6 +224,41 @@ mod tests {
         assert_eq!(
             classify("POST", &format!("/api/files/{FILE}"), None),
             Class::Forward
+        );
+    }
+
+    #[test]
+    fn inline_preview_and_range_reads_are_not_downloads() {
+        let id = Uuid::parse_str(FILE).unwrap();
+        let path = format!("/api/files/{FILE}");
+        assert_eq!(classify("GET", &path, Some("inline=true")), Class::Forward);
+        assert_eq!(
+            classify("GET", &path, Some("inline=true&original=true")),
+            Class::Forward
+        );
+        assert_eq!(
+            classify("HEAD", &path, Some("original=true&inline=true")),
+            Class::Forward
+        );
+        assert_eq!(
+            classify("GET", &path, Some("inline=1")),
+            Class::Egress(EgressOp::SingleFile(id))
+        );
+        assert_eq!(
+            classify_read("GET", &path, None, Some("bytes=0-1023")),
+            Class::Forward
+        );
+        assert_eq!(
+            classify_read("HEAD", &path, None, Some("bytes=0-0")),
+            Class::Forward
+        );
+        assert_eq!(
+            classify_read("GET", &path, None, Some("   ")),
+            Class::Egress(EgressOp::SingleFile(id))
+        );
+        assert_eq!(
+            classify_read("POST", "/api/batch/download", None, Some("bytes=0-1")),
+            Class::Egress(EgressOp::Batch)
         );
     }
 

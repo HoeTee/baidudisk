@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Start the foundation stack, move OxiCloud to 127.0.0.1:18086, and serve controls on 8086 and 8443.
+# Start OxiCloud on 127.0.0.1:18086, controls on 8086 and 8443, and unzip on 8090.
 # Local passwords stay in .foundation/. Anything this script prints has those values removed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNTIME="$ROOT/.foundation"
 UPSTREAM_PORT="18086"
+ARCHIVE_PORT="8090"
+PUBLIC_PORT="8086"
 
 if [[ -f /exec-daemon/tmux.portal.conf ]]; then
 	TMUX=(tmux -f /exec-daemon/tmux.portal.conf)
@@ -48,6 +50,25 @@ run_redacted() {
 	local status=${PIPESTATUS[0]}
 	set -e
 	return "$status"
+}
+
+stop_unzip() {
+	if command -v tmux >/dev/null 2>&1; then
+		"${TMUX[@]}" has-session -t "=foundation-unzip" 2>/dev/null && "${TMUX[@]}" kill-session -t "=foundation-unzip" || true
+	fi
+	if [[ -f "$RUNTIME/unzip.pid" ]]; then
+		local pid
+		pid="$(cat "$RUNTIME/unzip.pid")"
+		if kill -0 "$pid" 2>/dev/null; then
+			kill "$pid" || true
+			local i
+			for i in $(seq 1 20); do
+				kill -0 "$pid" 2>/dev/null || break
+				sleep 0.25
+			done
+		fi
+		rm -f "$RUNTIME/unzip.pid"
+	fi
 }
 
 stop_controls() {
@@ -112,6 +133,7 @@ text = "\n".join([
     f"CONTROLS_TLS_CERT={cert}",
     f"CONTROLS_TLS_KEY={key}",
     "CONTROLS_UPSTREAM=http://127.0.0.1:18086",
+    "CONTROLS_ARCHIVE_UPSTREAM=http://127.0.0.1:8090",
     f"CONTROLS_DATABASE_URL=postgres://baidudisk:{vals['PGPASSWORD']}@127.0.0.1:5432/baidudisk",
     "",
 ])
@@ -163,6 +185,36 @@ start_controls() {
 	exit 1
 }
 
+start_unzip() {
+	stop_unzip
+	local bin="$ROOT/services/unzip/target/debug/baidudisk-unzip"
+	if [[ ! -x "$bin" ]]; then
+		log "unzip binary is missing"
+		exit 1
+	fi
+	if command -v tmux >/dev/null 2>&1; then
+		"${TMUX[@]}" new-session -d -s foundation-unzip -c "$ROOT" -- \
+			bash -lc "export UNZIP_LISTEN=127.0.0.1:${ARCHIVE_PORT}; export UNZIP_FILE_UPSTREAM=http://127.0.0.1:${UPSTREAM_PORT}; export UNZIP_PROXY_UPSTREAM=http://127.0.0.1:${PUBLIC_PORT}; echo \$\$ > '$RUNTIME/unzip.pid'; exec '$bin' > '$RUNTIME/unzip.log' 2>&1"
+	else
+		bash -lc "export UNZIP_LISTEN=127.0.0.1:${ARCHIVE_PORT}; export UNZIP_FILE_UPSTREAM=http://127.0.0.1:${UPSTREAM_PORT}; export UNZIP_PROXY_UPSTREAM=http://127.0.0.1:${PUBLIC_PORT}; echo \$\$ > '$RUNTIME/unzip.pid'; exec '$bin'" \
+			>"$RUNTIME/unzip.log" 2>&1 &
+	fi
+	local i code
+	for i in $(seq 1 40); do
+		code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:${ARCHIVE_PORT}/api/archives/health || true)"
+		if [[ "$code" == "200" ]]; then
+			log "unzip ready on 127.0.0.1:${ARCHIVE_PORT}"
+			return 0
+		fi
+		sleep 0.25
+	done
+	log "unzip did not become ready"
+	if [[ -f "$RUNTIME/unzip.log" ]]; then
+		tail -30 "$RUNTIME/unzip.log" | redact
+	fi
+	exit 1
+}
+
 cmd="${1:-start}"
 case "$cmd" in
 	start)
@@ -172,11 +224,18 @@ case "$cmd" in
 		run_redacted env BAIDUDISK_OXICLOUD_PORT="$UPSTREAM_PORT" "$ROOT/scripts/foundation-up.sh" restart-oxicloud
 		export CARGO_BUILD_JOBS=2
 		run_redacted cargo build --manifest-path "$ROOT/controls/Cargo.toml"
+		run_redacted cargo build --manifest-path "$ROOT/services/unzip/Cargo.toml"
 		ensure_cert
 		write_controls_env
 		start_controls
+		start_unzip
+		log "browser http 127.0.0.1:${PUBLIC_PORT}"
+		log "browser https 127.0.0.1:8443"
+		log "unzip 127.0.0.1:${ARCHIVE_PORT}"
+		log "oxicloud 127.0.0.1:${UPSTREAM_PORT}"
 		;;
 	stop)
+		stop_unzip
 		stop_controls
 		run_redacted env BAIDUDISK_OXICLOUD_PORT="$UPSTREAM_PORT" "$ROOT/scripts/foundation-up.sh" stop
 		;;
