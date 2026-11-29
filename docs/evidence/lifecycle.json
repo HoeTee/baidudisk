@@ -1,0 +1,107 @@
+{
+  "build_result": "ok",
+  "items": {
+    "operations_incomplete_download": {
+      "abort_added_download_row": 0,
+      "abort_http": 200,
+      "abort_list_http": 200,
+      "abort_upload_http": 201,
+      "anonymous_download_http": 401,
+      "anonymous_download_rows": 0,
+      "result": "pass"
+    },
+    "operations_upload_download_delete": {
+      "admin_filter_http": 200,
+      "admin_filter_sees_actor": true,
+      "delete_list_http": 200,
+      "delete_logged": 1,
+      "download_http": 200,
+      "download_list_http": 200,
+      "download_logged": 1,
+      "result": "pass",
+      "upload_http": 201,
+      "upload_list_http": 200,
+      "upload_logged": 1
+    },
+    "trash_cleanup_boundary": {
+      "delete_http": [
+        204,
+        204
+      ],
+      "job_http": 200,
+      "job_ok": true,
+      "old_file_http": 404,
+      "old_gone": true,
+      "old_restore_http": 404,
+      "result": "pass",
+      "trash_http": 200,
+      "upload_http": [
+        201,
+        201
+      ],
+      "young_survived": true
+    },
+    "trash_delete_leaves_list_and_appears": {
+      "delete_http": 204,
+      "in_listing_after_delete": false,
+      "in_trash": true,
+      "list_http": 200,
+      "result": "pass",
+      "trash_http": 200
+    },
+    "trash_other_user_denied": {
+      "list_http": 200,
+      "other_id_present": false,
+      "restore_http": 404,
+      "result": "pass"
+    },
+    "trash_restore_within_window": {
+      "back_in_listing": true,
+      "restore_http": 200,
+      "result": "pass",
+      "still_in_trash": false,
+      "trash_http": 200
+    },
+    "trash_retention_is_90_days": {
+      "expected_seconds": 7776000,
+      "result": "pass",
+      "retention_seconds": 7776000
+    },
+    "unauthenticated_and_cross_user_operations": {
+      "operations_http": 401,
+      "other_actor_filter_http": 403,
+      "other_user_upload_http": 201,
+      "result": "pass",
+      "self_list_contains_other_user": false,
+      "self_list_http": 200,
+      "trash_http": 401,
+      "versions_http": 401
+    },
+    "version_boundary_c0_c100": {
+      "c0_still_listed": false,
+      "current_is_c100": true,
+      "current_version_no": 101,
+      "historical_version_nos_match": true,
+      "initial_count": 1,
+      "list_count": 100,
+      "other_user_download_http": 404,
+      "other_user_versions_http": 404,
+      "put_failures": 0,
+      "result": "pass"
+    },
+    "version_restore_displaced_content": {
+      "displaced_still_listed": true,
+      "displaced_version_no": 101,
+      "list_http": 200,
+      "live_is_restored_content": true,
+      "restore_http": 200,
+      "result": "pass"
+    }
+  },
+  "serving_patched_binary": true,
+  "spec_version_date": "2026-11-29",
+  "summary": {
+    "pass": 10
+  },
+  "timezone": "Asia/Shanghai"
+}
