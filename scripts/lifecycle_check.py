@@ -23,9 +23,25 @@ from datetime import datetime, timezone
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".foundation"
 EVIDENCE = ROOT / "docs" / "evidence" / "lifecycle.json"
-BASE = "http://127.0.0.1:8086"
 HOST = "127.0.0.1"
-PORT = 8086
+
+
+def configured_port() -> int:
+    override = os.environ.get("BAIDUDISK_OXICLOUD_PORT", "").strip()
+    if override.isdigit():
+        return int(override)
+    path = RUNTIME / "oxicloud.env"
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if line.startswith("OXICLOUD_SERVER_PORT="):
+                value = line.split("=", 1)[1].strip()
+                if value.isdigit():
+                    return int(value)
+    return 8086
+
+
+PORT = configured_port()
+BASE = f"http://{HOST}:{PORT}"
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
 NINETY_DAYS = 90 * 86400
 
@@ -266,6 +282,15 @@ def compiler_excerpt() -> str | None:
     return redact_log("\n".join(lines[-80:]))
 
 
+def git_head() -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
+        ).strip()
+    except (subprocess.CalledProcessError, OSError):
+        return ""
+
+
 def serving_patched() -> bool:
     pid_path = RUNTIME / "oxicloud.pid"
     binary = ROOT / "third_party" / "oxicloud" / "target" / "release" / "oxicloud"
@@ -283,6 +308,8 @@ def main() -> int:
     evidence: dict = {
         "spec_version_date": "2026-11-29",
         "timezone": "Asia/Shanghai",
+        "tested_commit": git_head(),
+        "server_port": PORT,
         "serving_patched_binary": serving_patched(),
         "build_result": "ok" if serving_patched() else "not_running",
         "items": {},

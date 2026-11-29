@@ -8,6 +8,28 @@ BIN="$ROOT/third_party/oxicloud/target/release/oxicloud"
 ENV_FILE="$ROOT/.foundation/oxicloud.env"
 UP_LOG="/tmp/lifecycle-up.log"
 
+oxicloud_port() {
+	if [[ "${BAIDUDISK_OXICLOUD_PORT:-}" =~ ^[0-9]+$ ]]; then
+		printf '%s\n' "$BAIDUDISK_OXICLOUD_PORT"
+		return
+	fi
+	if [[ -f "$ENV_FILE" ]]; then
+		local port
+		port="$(sed -n 's/^OXICLOUD_SERVER_PORT=//p' "$ENV_FILE" | head -n 1)"
+		if [[ "$port" =~ ^[0-9]+$ ]]; then
+			printf '%s\n' "$port"
+			return
+		fi
+	fi
+	printf '%s\n' 8086
+}
+
+keep_existing_port() {
+	if [[ -z "${BAIDUDISK_OXICLOUD_PORT:-}" ]]; then
+		export BAIDUDISK_OXICLOUD_PORT="$(oxicloud_port)"
+	fi
+}
+
 serving_patched() {
 	[[ -x "$BIN" && -f "$ROOT/.foundation/oxicloud.pid" ]] || return 1
 	local pid exe
@@ -15,7 +37,7 @@ serving_patched() {
 	[[ -d "/proc/$pid" ]] || return 1
 	exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
 	[[ "$exe" == "$(readlink -f "$BIN")" ]] || return 1
-	[[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8086/ready || true)" == "200" ]]
+	[[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$(oxicloud_port)/ready" || true)" == "200" ]]
 }
 
 retention_is_90() {
@@ -32,6 +54,7 @@ sources_newer() {
 
 export OXICLOUD_TRASH_RETENTION_DAYS="${OXICLOUD_TRASH_RETENTION_DAYS:-90}"
 export OXICLOUD_BIN="$BIN"
+keep_existing_port
 if [[ ! -x "$BIN" ]] || sources_newer; then
 	if ! "$ROOT/scripts/lifecycle-up.sh" >"$UP_LOG" 2>&1; then
 		LIFECYCLE_BUILD_LOG="$UP_LOG" python3 "$ROOT/scripts/lifecycle_check.py"

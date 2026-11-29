@@ -25,4 +25,11 @@ export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 cargo build --manifest-path "$SRC/Cargo.toml" --bin oxicloud --release
 
 export OXICLOUD_BIN="$SRC/target/release/oxicloud"
+# An unset port stays 8086. A stack that controls already moved to 18086 keeps that port.
+if [[ -z "${BAIDUDISK_OXICLOUD_PORT:-}" && -f "$ROOT/.foundation/oxicloud.env" ]]; then
+	existing_port="$(sed -n 's/^OXICLOUD_SERVER_PORT=//p' "$ROOT/.foundation/oxicloud.env" | head -n 1)"
+	if [[ "$existing_port" =~ ^[0-9]+$ ]]; then
+		export BAIDUDISK_OXICLOUD_PORT="$existing_port"
+	fi
+fi
 exec "$ROOT/scripts/foundation-up.sh" start
