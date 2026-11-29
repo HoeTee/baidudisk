@@ -30,6 +30,7 @@ import {
   uploadFiles,
   type SharedDrive,
 } from '../session'
+import {deleteFile} from '../lifecycle-api'
 import ArchivePanel from './archive-panel'
 import DashboardView from './dashboard-view'
 import OpenShareView from './open-share-view'
@@ -86,6 +87,8 @@ function FileRow({
   onPreview,
   onArchive,
   onShare,
+  onVersions,
+  onDelete,
 }: {
   file: DiskFile
   isSelected: boolean
@@ -95,6 +98,8 @@ function FileRow({
   onPreview: (file: DiskFile) => void
   onArchive: (file: DiskFile) => void
   onShare: (file: DiskFile) => void
+  onVersions: (file: DiskFile) => void
+  onDelete: (file: DiskFile) => void
 }) {
   return (
     <ListItem
@@ -103,7 +108,7 @@ function FileRow({
       isSelected={isSelected}
       onClick={onSelect}
       endContent={
-        <HStack gap={2}>
+        <HStack gap={2} wrap="wrap">
           {isArchiveName(file.name) ? (
             <Button label="查看内容" size="sm" onClick={() => onArchive(file)} />
           ) : null}
@@ -118,6 +123,8 @@ function FileRow({
           />
           <Button label="分享" size="sm" onClick={() => onShare(file)} />
           <Button label="下载" size="sm" onClick={() => onDownload(file)} />
+          <Button label="版本" size="sm" onClick={() => onVersions(file)} />
+          <Button label="删除" size="sm" variant="destructive" onClick={() => onDelete(file)} />
         </HStack>
       }
     />
@@ -174,11 +181,17 @@ export default function DetailPage({
   onLogout,
   section,
   onSection,
+  onOpenTrash,
+  onOpenLogs,
+  onOpenVersions,
 }: {
   token: string
   onLogout: () => void
   section: Section
   onSection: (value: Section) => void
+  onOpenTrash: () => void
+  onOpenVersions: (file: DiskFile) => void
+  onOpenLogs: () => void
 }) {
   const isNarrow = useMediaQuery('(max-width: 1024px)', true)
   const [username, setUsername] = useState('')
@@ -353,6 +366,23 @@ export default function DetailPage({
     }
   }
 
+  const remove = async (file: DiskFile) => {
+    setError('')
+    const result = await deleteFile(token, file.id)
+    if (result.status === 401) {
+      onLogout()
+      return
+    }
+    if (result.status !== 204 && result.status !== 200) {
+      setError('删除没有完成。')
+      return
+    }
+    if (folderId) {
+      await loadFiles(folderId, kindRef.current)
+    }
+    await loadShared()
+  }
+
   const openOffice = async (file: DiskFile) => {
     setError('')
     setArchive(null)
@@ -408,7 +438,10 @@ export default function DetailPage({
         description="点击上传会上传每一个已选文件。"
         isMultiple
         value={selected}
-        onChange={setSelected}
+        onChange={(next) => {
+          setSelected(next)
+          setError('')
+        }}
       />
       <Button label="上传" variant="primary" isLoading={isUploading} onClick={() => void upload()} />
     </VStack>
@@ -432,6 +465,8 @@ export default function DetailPage({
           setShareItemId(item.id)
           setMode('share')
         }}
+        onVersions={onOpenVersions}
+        onDelete={(item) => void remove(item)}
       />
     ))
 
@@ -444,7 +479,7 @@ export default function DetailPage({
         header={
           <LayoutHeader hasDivider padding={4}>
             <VStack gap={3}>
-              <HStack gap={4} vAlign="center">
+              <HStack gap={4} vAlign="center" wrap="wrap">
                 <StackItem size="fill">
                   <VStack gap={1}>
                     <Heading level={1}>我的文件</Heading>
@@ -453,6 +488,8 @@ export default function DetailPage({
                     </Text>
                   </VStack>
                 </StackItem>
+                <Button label="回收站" onClick={onOpenTrash} />
+                <Button label="操作记录" onClick={onOpenLogs} />
                 <Button label="退出" onClick={onLogout} />
               </HStack>
               <SectionTabs value={section} onChange={onSection} />

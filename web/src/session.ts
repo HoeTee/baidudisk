@@ -13,7 +13,7 @@ export type Folder = {
   name: string
 }
 
-async function send(path: string, token: string | null, init: RequestInit = {}) {
+export async function send(path: string, token: string | null, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)

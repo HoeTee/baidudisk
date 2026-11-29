@@ -192,7 +192,7 @@ reset_database() {
 
 write_oxicloud_env() {
 	python3 - "$ROOT" "$RUNTIME/local.env" "$RUNTIME/oxicloud.env" "$OXICLOUD_PORT" <<'PY'
-import pathlib, sys
+import os, pathlib, sys
 root, src, dest = map(pathlib.Path, sys.argv[1:4])
 port = sys.argv[4]
 vals = {}
@@ -240,6 +240,11 @@ if office.is_file():
         for key, value in override.items():
             merged.append(f"{key}={value}")
         text = "\n".join(merged) + "\n"
+retention = os.environ.get("OXICLOUD_TRASH_RETENTION_DAYS", "").strip()
+if retention:
+    if not text.endswith("\n"):
+        text += "\n"
+    text += f"OXICLOUD_TRASH_RETENTION_DAYS={retention}\n"
 dest.write_text(text)
 dest.chmod(0o600)
 print("oxicloud env written")
@@ -335,13 +340,18 @@ start_oxicloud() {
 		log "web/dist/locales is missing. Run: scripts/foundation-up.sh build"
 		exit 1
 	fi
+	local bin="${OXICLOUD_BIN:-$RUNTIME/bin/oxicloud}"
+	if [[ ! -x "$bin" ]]; then
+		log "oxicloud binary is missing or not executable: $bin"
+		exit 1
+	fi
 	stop_oxicloud
 	write_oxicloud_env
 	if command -v tmux >/dev/null 2>&1; then
 		"${TMUX[@]}" new-session -d -s foundation-oxicloud -c "$RUNTIME" -- \
-			bash -lc "echo \$\$ > '$RUNTIME/oxicloud.pid'; exec '$RUNTIME/bin/oxicloud' --config '$RUNTIME/oxicloud.env' > '$RUNTIME/oxicloud.log' 2>&1"
+			bash -lc "echo \$\$ > '$RUNTIME/oxicloud.pid'; exec '$bin' --config '$RUNTIME/oxicloud.env' > '$RUNTIME/oxicloud.log' 2>&1"
 	else
-		bash -lc "echo \$\$ > '$RUNTIME/oxicloud.pid'; exec '$RUNTIME/bin/oxicloud' --config '$RUNTIME/oxicloud.env'" \
+		bash -lc "echo \$\$ > '$RUNTIME/oxicloud.pid'; exec '$bin' --config '$RUNTIME/oxicloud.env'" \
 			>"$RUNTIME/oxicloud.log" 2>&1 &
 	fi
 	local i code
