@@ -2,6 +2,7 @@
 web/node_modules/
 web/dist/
 services/unzip/target/
+controls/target/
 *.log
 .env
 .env.local
