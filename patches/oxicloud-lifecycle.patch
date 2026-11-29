@@ -1,0 +1,135 @@
+diff --git a/src/application/services/trash_service.rs b/src/application/services/trash_service.rs
+index 39dadc8..890ba64 100644
+--- a/src/application/services/trash_service.rs
++++ b/src/application/services/trash_service.rs
+@@ -608,12 +608,10 @@ impl TrashUseCase for TrashService {
+                 Ok(())
+             }
+             Ok(None) => {
+-                // If the item isn't found in trash, we can just return success
+-                info!(
+-                    "Item not found in trash index, considering as already restored: {}",
+-                    trash_id
+-                );
+-                Ok(())
++                // A purged row is gone. Restore must fail so a caller cannot
++                // treat cleanup as a successful restore.
++                info!("Item not found in trash: {}", trash_id);
++                Err(DomainError::not_found("Trash", trash_id))
+             }
+             Err(e) => {
+                 // Something went wrong with the repository
+diff --git a/src/common/config.rs b/src/common/config.rs
+index a669c56..7821b40 100644
+--- a/src/common/config.rs
++++ b/src/common/config.rs
+@@ -208,7 +208,9 @@ pub struct StorageConfig {
+     pub chunk_size: usize,
+     /// Threshold for parallel processing
+     pub parallel_threshold: usize,
+-    /// Retention days for files in the trash
++    /// Days a trashed file or folder is kept. One value for every user.
++    /// Env: `OXICLOUD_TRASH_RETENTION_DAYS`. Unset means 90. Minimum 1.
++    /// Cleanup still deletes rows with `trashed_at < now - retention_days`.
+     pub trash_retention_days: u32,
+     /// Maximum upload file size in bytes (default: 10 GB).
+     /// Applied as a hard limit to WebDAV PUT and streaming uploads.
+@@ -1367,7 +1369,7 @@ impl Default for StorageConfig {
+             root_dir: "storage".to_string(),
+             chunk_size: 1024 * 1024,               // 1 MB
+             parallel_threshold: 100 * 1024 * 1024, // 100 MB
+-            trash_retention_days: 30,              // 30 days
++            trash_retention_days: crate::lifecycle::DEFAULT_TRASH_RETENTION_DAYS,
+             max_upload_size: MAX_UPLOAD_SIZE,
+             chunk_max_bytes: 100 * 1024 * 1024, // 100 MB — sane upper bound for a single chunked-upload PUT
+             direct_put_max_bytes: 1024 * 1024 * 1024, // 1 GiB — pushes larger uploads onto the chunked protocol
+@@ -4743,6 +4745,11 @@ impl AppConfig {
+             config.features.expose_system_users = val;
+         }
+ 
++        // One trash retention for every user. Unset stays at the default (90).
++        config.storage.trash_retention_days = crate::lifecycle::trash_retention_days_from_env(
++            env::var("OXICLOUD_TRASH_RETENTION_DAYS").ok().as_deref(),
++        );
++
+         // Storage limits
+         if let Ok(max_upload) = env::var("OXICLOUD_MAX_UPLOAD_SIZE").map(|v| v.parse::<usize>())
+             && let Ok(val) = max_upload
+diff --git a/src/common/config_file.rs b/src/common/config_file.rs
+index 2f0be63..3036eaf 100644
+--- a/src/common/config_file.rs
++++ b/src/common/config_file.rs
+@@ -179,6 +179,7 @@ pub const KNOWN: &[(&str, &str)] = &[
+     ("storage", "OXICLOUD_STORAGE_ENCRYPTION_KEY"),
+     ("storage", "OXICLOUD_STORAGE_ENTRIES"),
+     ("storage", "OXICLOUD_STORAGE_PATH"),
++    ("storage", "OXICLOUD_TRASH_RETENTION_DAYS"),
+     ("storage", "OXICLOUD_STORAGE_RETRY_BACKOFF_MULTIPLIER"),
+     ("storage", "OXICLOUD_STORAGE_RETRY_ENABLED"),
+     ("storage", "OXICLOUD_STORAGE_RETRY_INITIAL_BACKOFF_MS"),
+diff --git a/src/lib.rs b/src/lib.rs
+index fd77e81..616e0a4 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -6,6 +6,7 @@ pub mod common;
+ pub mod domain;
+ pub mod infrastructure;
+ pub mod interfaces;
++pub mod lifecycle;
+ 
+ // Operator-tools subcommand tree, dispatched from `src/main.rs` when
+ // the first positional arg matches a known domain (`opaque`, `migrate`).
+diff --git a/src/lifecycle/mod.rs b/src/lifecycle/mod.rs
+new file mode 100644
+index 0000000..e999124
+--- /dev/null
++++ b/src/lifecycle/mod.rs
+@@ -0,0 +1,48 @@
++// BAIDUDISK_LIFECYCLE_PATCH
++//! File lifecycle for this deployment: trash retention, content versions,
++//! and member operation logs.
++//!
++//! Trash retention is one `u32` for every user. The cleanup job still
++//! deletes rows whose `trashed_at` is older than `now - retention_days`.
++//! This module does not store a second expiry clock.
++
++
++/// Days a trashed item is kept when `OXICLOUD_TRASH_RETENTION_DAYS` is unset.
++pub const DEFAULT_TRASH_RETENTION_DAYS: u32 = 90;
++
++/// Resolve trash retention from the environment value.
++///
++/// Blank or unset means [`DEFAULT_TRASH_RETENTION_DAYS`]. A parsed value
++/// below 1 is raised to 1. A value that is not a whole number falls back
++/// to the default so a typo does not boot the server with a zero-day trash.
++pub fn trash_retention_days_from_env(raw: Option<&str>) -> u32 {
++    let Some(text) = raw.map(str::trim).filter(|text| !text.is_empty()) else {
++        return DEFAULT_TRASH_RETENTION_DAYS;
++    };
++    match text.parse::<u32>() {
++        Ok(0) => 1,
++        Ok(days) => days,
++        Err(_) => {
++            eprintln!(
++                "OXICLOUD_TRASH_RETENTION_DAYS={text:?} is not a whole number; using {DEFAULT_TRASH_RETENTION_DAYS}"
++            );
++            DEFAULT_TRASH_RETENTION_DAYS
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn retention_uses_ninety_when_unset_and_never_below_one() {
++        assert_eq!(trash_retention_days_from_env(None), 90);
++        assert_eq!(trash_retention_days_from_env(Some("")), 90);
++        assert_eq!(trash_retention_days_from_env(Some("  ")), 90);
++        assert_eq!(trash_retention_days_from_env(Some("90")), 90);
++        assert_eq!(trash_retention_days_from_env(Some("15")), 15);
++        assert_eq!(trash_retention_days_from_env(Some("0")), 1);
++        assert_eq!(trash_retention_days_from_env(Some("nope")), 90);
++    }
++}
