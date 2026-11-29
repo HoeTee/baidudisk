@@ -3,12 +3,16 @@ import {Theme} from '@astryxdesign/core/theme'
 import {themes, defaultThemeSlug} from './astryx-themes'
 import LoginPage from './pages/login-page'
 import DetailPage from './pages/detail-page'
-import {TOKEN_KEY} from './session'
+import {endSession, TOKEN_KEY} from './session'
 
 export default function App() {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(TOKEN_KEY))
 
-  const signOut = () => {
+  const signOut = async () => {
+    const current = token
+    if (current) {
+      await endSession(current)
+    }
     sessionStorage.removeItem(TOKEN_KEY)
     setToken(null)
   }
@@ -16,7 +20,7 @@ export default function App() {
   return (
     <Theme theme={themes[defaultThemeSlug]}>
       {token ? (
-        <DetailPage token={token} onLogout={signOut} />
+        <DetailPage token={token} onLogout={() => void signOut()} />
       ) : (
         <LoginPage
           onSignedIn={(accessToken) => {

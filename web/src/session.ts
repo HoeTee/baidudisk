@@ -1,9 +1,14 @@
+import {previewKind, type PreviewKind} from './preview-kind'
+
 export const TOKEN_KEY = 'baidudisk.access_token'
+
+const TEXT_PREVIEW_CAP = 256 * 1024
 
 export type DiskFile = {
   id: string
   name: string
   size: number
+  mimeType: string
 }
 
 export type Folder = {
@@ -16,7 +21,11 @@ async function send(path: string, token: string | null, init: RequestInit = {}) 
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
   }
-  return fetch(path, {...init, headers})
+  return fetch(path, {...init, headers, credentials: 'include'})
+}
+
+export function inlineFilePath(id: string) {
+  return `/api/files/${encodeURIComponent(id)}?inline=true&original=true`
 }
 
 export async function login(username: string, password: string) {
@@ -58,7 +67,18 @@ export async function listFiles(token: string, folderId: string) {
   if (!response.ok) {
     return {status: response.status, files: [] as DiskFile[]}
   }
-  const files = (await response.json()) as DiskFile[]
+  const rows = (await response.json()) as Array<{
+    id: string
+    name: string
+    size: number
+    mime_type?: string
+  }>
+  const files = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    size: row.size,
+    mimeType: row.mime_type ?? '',
+  }))
   return {status: response.status, files}
 }
 
@@ -84,4 +104,96 @@ export async function downloadFile(token: string, file: DiskFile) {
   anchor.click()
   URL.revokeObjectURL(url)
   return {ok: true as const, status: response.status}
+}
+
+export type PreviewSource =
+  | {kind: 'image' | 'video' | 'audio'; src: string; revoke: (() => void) | null}
+  | {kind: 'pdf'; src: string; revoke: () => void}
+  | {kind: 'text'; text: string; truncated: boolean}
+  | {kind: 'unsupported'}
+  | {kind: 'error'}
+
+export function releasePreview(source: PreviewSource | null) {
+  if (!source) {
+    return
+  }
+  if (source.kind === 'pdf') {
+    source.revoke()
+  }
+  if ((source.kind === 'image' || source.kind === 'video' || source.kind === 'audio') && source.revoke) {
+    source.revoke()
+  }
+}
+
+export async function endSession(token: string) {
+  try {
+    await send('/api/auth/logout', token, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: '{}',
+    })
+  } catch {
+    return
+  }
+}
+
+export async function openPreview(token: string, file: DiskFile): Promise<PreviewSource> {
+  const kind = previewKind(file.mimeType, file.name)
+  if (kind === 'unsupported') {
+    return {kind}
+  }
+  const path = inlineFilePath(file.id)
+  if (kind === 'text') {
+    return readTextPreview(token, path)
+  }
+  if (kind === 'pdf') {
+    return readBlobPreview(token, path, kind)
+  }
+  if (await cookieCanRead(path)) {
+    return {kind, src: path, revoke: null}
+  }
+  return readBlobPreview(token, path, kind)
+}
+
+async function cookieCanRead(path: string) {
+  const controller = new AbortController()
+  try {
+    const response = await fetch(path, {
+      credentials: 'include',
+      headers: {Range: 'bytes=0-0'},
+      signal: controller.signal,
+    })
+    const status = response.status
+    controller.abort()
+    return status === 200 || status === 206
+  } catch {
+    return false
+  }
+}
+
+async function readBlobPreview(
+  token: string,
+  path: string,
+  kind: Extract<PreviewKind, 'image' | 'video' | 'audio' | 'pdf'>,
+): Promise<PreviewSource> {
+  const response = await send(path, token)
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!response.ok || contentType.includes('application/json')) {
+    return {kind: 'error'}
+  }
+  const src = URL.createObjectURL(await response.blob())
+  return {kind, src, revoke: () => URL.revokeObjectURL(src)}
+}
+
+async function readTextPreview(token: string, path: string): Promise<PreviewSource> {
+  const response = await send(path, token)
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!response.ok || contentType.includes('application/json')) {
+    return {kind: 'error'}
+  }
+  const raw = await response.text()
+  if (raw.length > TEXT_PREVIEW_CAP) {
+    return {kind: 'text', text: raw.slice(0, TEXT_PREVIEW_CAP), truncated: true}
+  }
+  return {kind: 'text', text: raw, truncated: false}
 }
