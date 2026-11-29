@@ -51,6 +51,8 @@ ITEMS = [
     "trash_retention_is_90_days",
     "trash_cleanup_boundary",
     "trash_other_user_denied",
+    "batch_delete_enters_trash",
+    "webdav_delete_enters_trash",
     "version_boundary_c0_c100",
     "version_restore_displaced_content",
     "operations_upload_download_delete",
@@ -200,6 +202,39 @@ def trash_items(token: str) -> tuple[int, list]:
     return status, items
 
 
+HREF_RE = re.compile(r"<[^>]*href[^>]*>([^<]+)</", re.IGNORECASE)
+
+
+def webdav_path(href: str) -> str:
+    parsed = urllib.parse.urlparse(href)
+    path = parsed.path or href
+    if not path.startswith("/"):
+        path = "/" + path
+    return path
+
+
+def find_webdav_href(token: str, filename: str) -> tuple[int, str | None]:
+    seen: set[str] = set()
+    queue = ["/webdav/", "/webdav"]
+    last_status = 0
+    while queue and len(seen) < 40:
+        path = queue.pop(0)
+        if path in seen:
+            continue
+        seen.add(path)
+        status, raw = request("PROPFIND", path, token=token, headers={"Depth": "1"})
+        last_status = status
+        if status not in (200, 207):
+            continue
+        for href in HREF_RE.findall(raw.decode("utf-8", "replace")):
+            child = webdav_path(href)
+            if filename in urllib.parse.unquote(child):
+                return status, child
+            if child.startswith("/webdav") and child.endswith("/") and child not in seen:
+                queue.append(child)
+    return last_status, None
+
+
 def trash_row(items: list, file_id: str):
     for item in items:
         resource = item.get("resource") or {}
@@ -310,6 +345,17 @@ def main() -> int:
         "timezone": "Asia/Shanghai",
         "tested_commit": git_head(),
         "server_port": PORT,
+        "controls_in_front": False,
+        "public_https": "untested",
+        "review_notes": [
+            "single-file delete into the recycle bin: passed",
+            "90-day cleanup by replaying trashed_at (91 days vs 89 days): conditionally passed; this was not measured by real wall-clock waiting",
+            "web version history boundary C000 to C100: passed",
+            "operation logs: conditionally passed",
+            "POST /api/batch/files/delete and native WebDAV DELETE stay not passed unless this run's batch_delete_enters_trash and webdav_delete_enters_trash items are pass",
+            "a server_port of 8086 with controls_in_front false is OxiCloud directly on loopback 8086, and is not a pass behind the controls entry",
+            "public HTTPS remains untested",
+        ],
         "serving_patched_binary": serving_patched(),
         "build_result": "ok" if serving_patched() else "not_running",
         "items": {},
@@ -500,6 +546,82 @@ def run_checks(env, evidence, results, finish) -> int:
         "other_id_present": b_sees_young,
         "restore_http": b_restore,
     }
+    results["trash_cleanup_boundary"]["measured_by"] = "replay of trashed_at, not wall-clock waiting"
+    results["trash_cleanup_boundary"]["acceptance"] = "conditionally_passed"
+
+    batch_name = f"lifecycle-batch-{stamp}.bin"
+    batch_up, batch_id = upload(a_token, folder_a, batch_name, b"batch-body")
+    batch_http, batch_raw = request(
+        "POST",
+        "/api/batch/files/delete",
+        token=a_token,
+        body={"file_ids": [batch_id]} if batch_id else {"file_ids": []},
+    )
+    batch_body = json_body(batch_raw) or {}
+    batch_list, batch_ids = file_ids(a_token, folder_a)
+    batch_trash_http, batch_trash = trash_items(a_token)
+    batch_in_trash = trash_row(batch_trash, batch_id) is not None
+    batch_restore, _ = request("POST", f"/api/trash/{batch_id}/restore", token=a_token)
+    batch_back_http, batch_back_ids = file_ids(a_token, folder_a)
+    batch_ok = (
+        batch_up == 201
+        and batch_http == 200
+        and batch_id in (batch_body.get("successful") or [])
+        and batch_list == 200
+        and batch_id not in batch_ids
+        and batch_trash_http == 200
+        and batch_in_trash
+        and batch_restore == 200
+        and batch_id in batch_back_ids
+    )
+    results["batch_delete_enters_trash"] = {
+        "result": "pass" if batch_ok else "fail",
+        "upload_http": batch_up,
+        "delete_http": batch_http,
+        "left_listing": batch_id not in batch_ids,
+        "in_trash": batch_in_trash,
+        "restore_http": batch_restore,
+        "back_in_listing": batch_id in batch_back_ids,
+    }
+
+    dav_name = f"lifecycle-webdav-{stamp}.bin"
+    dav_up, dav_id = upload(a_token, folder_a, dav_name, b"dav-body")
+    dav_find_http, dav_href = find_webdav_href(a_token, dav_name)
+    dav_delete = 0
+    if dav_href:
+        dav_delete, _ = request("DELETE", dav_href, token=a_token)
+    dav_list, dav_ids = file_ids(a_token, folder_a)
+    dav_trash_http, dav_trash = trash_items(a_token)
+    dav_in_trash = trash_row(dav_trash, dav_id) is not None
+    dav_restore, _ = request("POST", f"/api/trash/{dav_id}/restore", token=a_token)
+    dav_back_http, dav_back_ids = file_ids(a_token, folder_a)
+    if not dav_href:
+        dav_result = "insufficient_evidence"
+    elif (
+        dav_up == 201
+        and dav_delete in (200, 204)
+        and dav_list == 200
+        and dav_id not in dav_ids
+        and dav_trash_http == 200
+        and dav_in_trash
+        and dav_restore == 200
+        and dav_id in dav_back_ids
+    ):
+        dav_result = "pass"
+    else:
+        dav_result = "fail"
+    results["webdav_delete_enters_trash"] = {
+        "result": dav_result,
+        "upload_http": dav_up,
+        "propfind_http": dav_find_http,
+        "href": dav_href,
+        "delete_http": dav_delete,
+        "left_listing": dav_id not in dav_ids if dav_id else False,
+        "in_trash": dav_in_trash,
+        "restore_http": dav_restore,
+        "back_in_listing": dav_id in dav_back_ids if dav_id else False,
+        "list_http": dav_back_http,
+    }
 
     c0 = b"C000"
     version_status, version_id = upload(a_token, folder_a, version_name, c0)
@@ -637,6 +759,12 @@ def run_checks(env, evidence, results, finish) -> int:
         "self_list_contains_other_user": a_sees_b,
         "other_user_upload_http": b_up,
     }
+    for name in (
+        "operations_upload_download_delete",
+        "operations_incomplete_download",
+        "unauthenticated_and_cross_user_operations",
+    ):
+        results[name]["acceptance"] = "conditionally_passed"
 
     failed = any(item["result"] != "pass" for item in results.values())
     return finish(1 if failed else 0)

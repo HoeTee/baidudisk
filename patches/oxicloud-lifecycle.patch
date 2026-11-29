@@ -76,6 +76,23 @@ index 0000000..ec34f12
 +
 +COMMENT ON TABLE storage.operation_logs IS
 +    'One row after a member upload, a fully produced download, or a delete. A rejected or aborted operation has no row.';
+diff --git a/src/application/services/batch_operations.rs b/src/application/services/batch_operations.rs
+index ec34159..1588fdb 100644
+--- a/src/application/services/batch_operations.rs
++++ b/src/application/services/batch_operations.rs
+@@ -348,7 +348,11 @@ impl BatchOperationService {
+             let mgmt = self.file_management.clone();
+ 
+             async move {
+-                let delete_result = mgmt.delete_file_with_perms(&file_id, user_id).await;
++                // Same trash-first path as DELETE /api/files/{id}. A permanent
++                // delete stays the fallback inside that function when trash is off.
++                let delete_result = mgmt
++                    .delete_and_cleanup_with_perms(&file_id, user_id)
++                    .await;
+                 let id_for_result = file_id.clone();
+                 (file_id, delete_result.map(|_| id_for_result))
+             }
 diff --git a/src/application/services/trash_service.rs b/src/application/services/trash_service.rs
 index 39dadc8..890ba64 100644
 --- a/src/application/services/trash_service.rs
@@ -804,6 +821,45 @@ index fc1e4e5..e6c4b70 100644
              debug!("Item permanently deleted");
              (
                  StatusCode::OK,
+diff --git a/src/interfaces/api/handlers/webdav_handler.rs b/src/interfaces/api/handlers/webdav_handler.rs
+index 8734b8b..8574ceb 100644
+--- a/src/interfaces/api/handlers/webdav_handler.rs
++++ b/src/interfaces/api/handlers/webdav_handler.rs
+@@ -28,6 +28,7 @@ use crate::application::dtos::folder_dto::FolderDto;
+ use crate::application::ports::authorization_ports::AuthorizationEngine;
+ use crate::application::ports::file_ports::FileRetrievalUseCase;
+ use crate::application::ports::file_ports::{FileManagementUseCase, FileUploadUseCase};
++use crate::application::ports::trash_ports::TrashUseCase;
+ use crate::application::ports::folder_ports::FolderUseCase;
+ use crate::application::ports::storage_ports::StorageUsagePort;
+ use crate::application::services::file_retrieval_service::FileRetrievalService;
+@@ -2688,14 +2689,21 @@ async fn handle_delete(
+     // through the standard error mapping.
+     match resolve_or_legacy(&state, &path, drive_id).await {
+         Some(ResolvedResource::Folder(folder)) => {
+-            folder_service
+-                .delete_folder_with_perms(&folder.id, user.id)
+-                .await
+-                .map_err(AppError::from)?;
++            if let Some(trash) = &state.trash_service {
++                trash
++                    .move_to_trash(&folder.id, "folder", user.id)
++                    .await
++                    .map_err(AppError::from)?;
++            } else {
++                folder_service
++                    .delete_folder_with_perms(&folder.id, user.id)
++                    .await
++                    .map_err(AppError::from)?;
++            }
+         }
+         Some(ResolvedResource::File(file)) => {
+             file_management_service
+-                .delete_file_with_perms(&file.id, user.id)
++                .delete_and_cleanup_with_perms(&file.id, user.id)
+                 .await
+                 .map_err(AppError::from)?;
+         }
 diff --git a/src/interfaces/api/routes.rs b/src/interfaces/api/routes.rs
 index 978e0a2..2bc78a5 100644
 --- a/src/interfaces/api/routes.rs
