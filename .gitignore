@@ -1,6 +1,7 @@
 .foundation/
 web/node_modules/
 web/dist/
+services/unzip/target/
 *.log
 .env
 .env.local

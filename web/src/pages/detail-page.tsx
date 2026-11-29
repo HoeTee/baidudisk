@@ -22,6 +22,7 @@ import {
   uploadFile,
   type DiskFile,
 } from '../session'
+import ArchivePanel from './archive-panel'
 import PreviewPane from './preview-pane'
 
 export default function DetailPage({
@@ -38,6 +39,7 @@ export default function DetailPage({
   const [selected, setSelected] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [isUploading, setIsUploading] = useState(false)
+  const [archive, setArchive] = useState<DiskFile | null>(null)
   const [preview, setPreview] = useState<DiskFile | null>(null)
 
   const load = useCallback(async () => {
@@ -101,6 +103,11 @@ export default function DetailPage({
     }
   }
 
+  const isArchiveName = (name: string) => {
+    const lower = name.toLowerCase()
+    return lower.endsWith('.zip') || lower.endsWith('.rar')
+  }
+
   const download = async (file: DiskFile) => {
     setError('')
     const result = await downloadFile(token, file)
@@ -147,7 +154,16 @@ export default function DetailPage({
         <LayoutContent role="main">
           <VStack gap={4}>
             {error ? <Banner status="error" title={error} container="section" /> : null}
-            {files.length === 0 ? (
+            {archive && folderId ? (
+              <ArchivePanel
+                token={token}
+                file={archive}
+                folderId={folderId}
+                onBack={() => setArchive(null)}
+                onLogout={onLogout}
+                onExtracted={() => void load()}
+              />
+            ) : files.length === 0 ? (
               <Text type="body">这个文件夹还没有文件。</Text>
             ) : (
               <List hasDividers>
@@ -158,6 +174,9 @@ export default function DetailPage({
                     description={`${file.size} 字节`}
                     endContent={
                       <HStack gap={2}>
+                        {isArchiveName(file.name) ? (
+                          <Button label="查看内容" size="sm" onClick={() => setArchive(file)} />
+                        ) : null}
                         <Button label="预览" size="sm" data-preview-file={file.name} onClick={() => setPreview(file)} />
                         <Button label="下载" size="sm" onClick={() => void download(file)} />
                       </HStack>
