@@ -1,0 +1,32 @@
+[package]
+name = "baidudisk-share"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.83"
+publish = false
+
+[dependencies]
+# Exact versions are the set that still builds on rustc 1.83.
+argon2 = "=0.5.3"
+base64ct = "=1.6.0"
+axum = { version = "=0.7.9", features = ["multipart"] }
+backtrace = "=0.3.74"
+chrono = { version = "=0.4.39", default-features = false, features = ["clock", "std", "serde"] }
+encoding_rs = "=0.8.35"
+futures-util = "=0.3.34"
+hyper-rustls = { version = "=0.27.7", default-features = false }
+hyper-util = "=0.1.16"
+postgres-protocol = "=0.6.7"
+quinn = { version = "=0.11.6", default-features = false }
+quinn-proto = { version = "=0.11.9", default-features = false }
+quinn-udp = "=0.5.14"
+postgres-types = { version = "=0.2.8", features = ["with-chrono-0_4", "with-uuid-1"] }
+rand = "=0.8.5"
+zeroize = "=1.8.1"
+reqwest = { version = "=0.12.9", default-features = false, features = ["json", "multipart", "rustls-tls", "stream"] }
+serde = { version = "=1.0.215", features = ["derive"] }
+serde_json = "=1.0.133"
+tokio = { version = "=1.42.0", features = ["macros", "rt-multi-thread", "net", "time", "sync", "io-util"] }
+tokio-postgres = { version = "=0.7.12", features = ["with-chrono-0_4", "with-uuid-1"] }
+url = "=2.5.0"
+uuid = { version = "=1.11.0", features = ["v4", "serde"] }

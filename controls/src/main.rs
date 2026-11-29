@@ -27,6 +27,8 @@ async fn run() -> Result<(), String> {
         std::env::var("CONTROLS_UPSTREAM").unwrap_or_else(|_| "http://127.0.0.1:18086".to_string());
     let archive = std::env::var("CONTROLS_ARCHIVE_UPSTREAM")
         .unwrap_or_else(|_| "http://127.0.0.1:8090".to_string());
+    let share = std::env::var("CONTROLS_SHARE_UPSTREAM")
+        .unwrap_or_else(|_| "http://127.0.0.1:8091".to_string());
     let database = std::env::var("CONTROLS_DATABASE_URL")
         .map_err(|_| "CONTROLS_DATABASE_URL is required".to_string())?;
     let cert = std::env::var("CONTROLS_TLS_CERT")
@@ -37,13 +39,14 @@ async fn run() -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?;
     store.migrate().await.map_err(|error| error.to_string())?;
-    let app = App::with_archive(store, upstream.clone(), archive.clone());
+    let app = App::with_archive(store, upstream.clone(), archive.clone()).with_share(share.clone());
     let router = app.router();
     let acceptor = load_tls(&cert, &key)?;
     eprintln!("controls http {http_addr}");
     eprintln!("controls https {https_addr}");
     eprintln!("controls upstream {upstream}");
     eprintln!("controls archive {archive}");
+    eprintln!("controls share {share}");
     let https = serve_https(https_addr, acceptor, router.clone());
     let http = serve_http(http_addr, router);
     tokio::try_join!(http, https)?;

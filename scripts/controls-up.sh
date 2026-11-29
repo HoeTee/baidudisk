@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start OxiCloud on 127.0.0.1:18086, controls on 8086 and 8443, and unzip on 8090.
+# Start OxiCloud on 127.0.0.1:18086, controls on 8086 and 8443, unzip on 8090, and share on 8091.
 # Local passwords stay in .foundation/. Anything this script prints has those values removed.
 set -euo pipefail
 
@@ -8,6 +8,7 @@ RUNTIME="$ROOT/.foundation"
 UPSTREAM_PORT="18086"
 ARCHIVE_PORT="8090"
 PUBLIC_PORT="8086"
+SHARE_PORT="8091"
 
 if [[ -f /exec-daemon/tmux.portal.conf ]]; then
 	TMUX=(tmux -f /exec-daemon/tmux.portal.conf)
@@ -134,6 +135,7 @@ text = "\n".join([
     f"CONTROLS_TLS_KEY={key}",
     "CONTROLS_UPSTREAM=http://127.0.0.1:18086",
     "CONTROLS_ARCHIVE_UPSTREAM=http://127.0.0.1:8090",
+    "CONTROLS_SHARE_UPSTREAM=http://127.0.0.1:8091",
     f"CONTROLS_DATABASE_URL=postgres://baidudisk:{vals['PGPASSWORD']}@127.0.0.1:5432/baidudisk",
     "",
 ])
@@ -185,6 +187,55 @@ start_controls() {
 	exit 1
 }
 
+stop_share() {
+	if command -v tmux >/dev/null 2>&1; then
+		"${TMUX[@]}" has-session -t "=baidudisk-share" 2>/dev/null && "${TMUX[@]}" kill-session -t "=baidudisk-share" || true
+	fi
+	if [[ -f "$RUNTIME/share.pid" ]]; then
+		local pid
+		pid="$(cat "$RUNTIME/share.pid")"
+		if kill -0 "$pid" 2>/dev/null; then
+			kill "$pid" || true
+			local i
+			for i in $(seq 1 20); do
+				kill -0 "$pid" 2>/dev/null || break
+				sleep 0.25
+			done
+		fi
+		rm -f "$RUNTIME/share.pid"
+	fi
+}
+
+start_share() {
+	stop_share
+	local bin="$ROOT/share/target/debug/baidudisk-share"
+	if [[ ! -x "$bin" ]]; then
+		log "share binary is missing"
+		exit 1
+	fi
+	if command -v tmux >/dev/null 2>&1; then
+		"${TMUX[@]}" new-session -d -s baidudisk-share -c "$ROOT" -- \
+			bash -lc "export BAIDUDISK_OXICLOUD_UPSTREAM=http://127.0.0.1:${UPSTREAM_PORT}; export BAIDUDISK_LISTEN=127.0.0.1:${SHARE_PORT}; export BAIDUDISK_ENV='$RUNTIME/local.env'; echo \$\$ > '$RUNTIME/share.pid'; exec '$bin' > '$RUNTIME/share.log' 2>&1"
+	else
+		bash -lc "export BAIDUDISK_OXICLOUD_UPSTREAM=http://127.0.0.1:${UPSTREAM_PORT}; export BAIDUDISK_LISTEN=127.0.0.1:${SHARE_PORT}; export BAIDUDISK_ENV='$RUNTIME/local.env'; echo \$\$ > '$RUNTIME/share.pid'; exec '$bin'" \
+			>"$RUNTIME/share.log" 2>&1 &
+	fi
+	local i code
+	for i in $(seq 1 40); do
+		code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:${SHARE_PORT}/ready || true)"
+		if [[ "$code" == "200" ]]; then
+			log "share ready on 127.0.0.1:${SHARE_PORT}"
+			return 0
+		fi
+		sleep 0.25
+	done
+	log "share did not become ready"
+	if [[ -f "$RUNTIME/share.log" ]]; then
+		tail -30 "$RUNTIME/share.log" | redact
+	fi
+	exit 1
+}
+
 start_unzip() {
 	stop_unzip
 	local bin="$ROOT/services/unzip/target/debug/baidudisk-unzip"
@@ -219,23 +270,28 @@ cmd="${1:-start}"
 case "$cmd" in
 	start)
 		wait_postgres
+		stop_share
 		stop_controls
 		run_redacted "$ROOT/scripts/foundation-up.sh" start
 		run_redacted env BAIDUDISK_OXICLOUD_PORT="$UPSTREAM_PORT" "$ROOT/scripts/foundation-up.sh" restart-oxicloud
 		export CARGO_BUILD_JOBS=2
 		run_redacted cargo build --manifest-path "$ROOT/controls/Cargo.toml"
 		run_redacted cargo build --manifest-path "$ROOT/services/unzip/Cargo.toml"
+		run_redacted cargo build --manifest-path "$ROOT/share/Cargo.toml"
 		ensure_cert
 		write_controls_env
+		start_share
 		start_controls
 		start_unzip
 		log "browser http 127.0.0.1:${PUBLIC_PORT}"
 		log "browser https 127.0.0.1:8443"
 		log "unzip 127.0.0.1:${ARCHIVE_PORT}"
+		log "share 127.0.0.1:${SHARE_PORT}"
 		log "oxicloud 127.0.0.1:${UPSTREAM_PORT}"
 		;;
 	stop)
 		stop_unzip
+		stop_share
 		stop_controls
 		run_redacted env BAIDUDISK_OXICLOUD_PORT="$UPSTREAM_PORT" "$ROOT/scripts/foundation-up.sh" stop
 		;;
