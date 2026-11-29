@@ -101,10 +101,12 @@
       "result": "pass"
     }
   },
+  "server_port": 8086,
   "serving_patched_binary": true,
   "spec_version_date": "2026-11-29",
   "summary": {
     "pass": 10
   },
+  "tested_commit": "54a438c078be5308a1d18411b19a1457408f6f7d",
   "timezone": "Asia/Shanghai"
 }

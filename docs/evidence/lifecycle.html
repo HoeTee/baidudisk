@@ -12,7 +12,7 @@
 </head>
 <body>
   <h1>生命周期验收</h1>
-  <p>SPEC 版本日期是 2026-11-29，时区 Asia/Shanghai。分支 <code>cursor/lifecycle-trash-versions-logs-18cb</code>。基线 <code>aee0d5134aba6216a232bc492c73ddd7655332bf</code>。这项报告不合并到主干。</p>
+  <p>SPEC 版本日期是 2026-11-29，时区 Asia/Shanghai。分支 <code>cursor/lifecycle-trash-versions-logs-18cb</code>。基线 <code>aee0d5134aba6216a232bc492c73ddd7655332bf</code>。这次复跑的代码提交是 <code>54a438c078be5308a1d18411b19a1457408f6f7d</code>，它已经变基到主干 <code>e94cab7a3dbd0ed3555cfd51b1de8417617a9ce7</code>。这项报告不合并到主干。</p>
   <h2>怎么复跑</h2>
   <ol>
     <li>在仓库根目录执行 <code>bash scripts/lifecycle-check.sh</code>。</li>
@@ -20,7 +20,7 @@
     <li>结果写入 <code>docs/evidence/lifecycle.json</code>。口令、令牌和密钥不写入该文件。</li>
   </ol>
   <h2>2026-11-29 这次运行</h2>
-  <p>环境是这台云端虚拟机。Rust 是 1.100.1。服务进程是 <code>third_party/oxicloud/target/release/oxicloud</code>，监听 <code>127.0.0.1:8086</code>。网页包是 <code>assets/index-DhMmt7Mt.js</code>。十项结果都是 pass。</p>
+  <p>环境是这台云端虚拟机。Rust 是 1.100.1。服务进程是 <code>third_party/oxicloud/target/release/oxicloud</code>。这台机器没有启动 controls，所以 OxiCloud 仍监听 <code>127.0.0.1:8086</code>，证据里的 <code>server_port</code> 是 8086。脚本会保留已有的 <code>OXICLOUD_SERVER_PORT</code>。controls 把 OxiCloud 放到 18086 之后，再跑这条验收不会把它改回 8086。网页包是 <code>assets/index-CggJAUsg.js</code>。十项结果都是 pass。</p>
   <table>
     <thead><tr><th>项</th><th>结果</th><th>看到的事实</th></tr></thead>
     <tbody>
