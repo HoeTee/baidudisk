@@ -80,9 +80,11 @@ add("MINIO_SECRET_KEY", lambda: secrets.token_hex(20))
 add("ADMIN_PASSWORD", lambda: secrets.token_urlsafe(12))
 add("USER_A_PASSWORD", lambda: secrets.token_urlsafe(12))
 add("USER_B_PASSWORD", lambda: secrets.token_urlsafe(12))
+add("SHARE_READER_PASSWORD", lambda: secrets.token_urlsafe(18))
 text = "".join(f"{k}={vals[k]}\n" for k in (
     "PGPASSWORD", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY",
     "ADMIN_PASSWORD", "USER_A_PASSWORD", "USER_B_PASSWORD",
+    "SHARE_READER_PASSWORD",
 ))
 path.write_text(text)
 path.chmod(0o600)

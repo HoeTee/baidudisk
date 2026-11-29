@@ -44,6 +44,7 @@ pub struct App {
     store: Store,
     upstream: String,
     archive: String,
+    share: String,
     client: ProxyClient,
 }
 
@@ -157,8 +158,14 @@ impl App {
             store,
             upstream: upstream.into().trim_end_matches('/').to_string(),
             archive: archive.into().trim_end_matches('/').to_string(),
+            share: "http://127.0.0.1:8091".to_string(),
             client: proxy_client(),
         }
+    }
+
+    pub fn with_share(mut self, share: impl Into<String>) -> Self {
+        self.share = share.into().trim_end_matches('/').to_string();
+        self
     }
 
     pub fn router(&self) -> Router {
@@ -176,12 +183,33 @@ fn proxy_client() -> ProxyClient {
     Client::builder(TokioExecutor::new()).build(connector)
 }
 
+fn share_owned(method: &str, path: &str) -> bool {
+    if path == "/api/baidudisk" || path.starts_with("/api/baidudisk/") {
+        return true;
+    }
+    if path == "/baidudisk/share"
+        || path.starts_with("/baidudisk/share/")
+        || path == "/baidudisk/share-dashboard"
+    {
+        return true;
+    }
+    let shares = path == "/api/shares" || path.starts_with("/api/shares/");
+    let public_token =
+        path == "/api/s" || path.starts_with("/api/s/") || path == "/s" || path.starts_with("/s/");
+    let write = matches!(method, "POST" | "PUT" | "PATCH");
+    let token_method = matches!(method, "GET" | "POST");
+    (write && shares) || (token_method && public_token)
+}
+
 async fn handle(State(app): State<App>, request: axum::extract::Request) -> Response {
     let method = request.method().as_str().to_string();
     let path = request.uri().path().to_string();
     let query = request.uri().query().map(str::to_string);
     if path == "/api/archives" || path.starts_with("/api/archives/") {
         return forward_base(&app, request, &app.archive).await;
+    }
+    if share_owned(&method, &path) {
+        return forward_base(&app, request, &app.share).await;
     }
     let range = request
         .headers()

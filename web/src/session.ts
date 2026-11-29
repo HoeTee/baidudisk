@@ -531,3 +531,201 @@ export async function fetchEditorUrl(token: string, fileId: string, action: 'edi
   }
   return {status: response.status, editor: parseEditorUrl(body)}
 }
+
+export type SharePreview = {
+  id: string
+  item_kind: string
+  item_id: string
+  owner_id: string
+  expires_at: string | null
+  name: string | null
+  size: number | null
+  children: ShareChild[]
+}
+
+export type ShareChild = {
+  id: string
+  name: string
+  size: number
+}
+
+export type DashShare = {
+  id: string
+  owner_id: string
+  item_kind: string
+  item_id: string
+  preview_count: number
+  download_count: number
+  save_count: number
+}
+
+async function readBody(response: Response) {
+  const text = await response.text()
+  if (!text) {
+    return null
+  }
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+function errorTypeOf(body: unknown) {
+  if (!body || typeof body !== 'object' || !('error_type' in body)) {
+    return null
+  }
+  const value = (body as {error_type?: unknown}).error_type
+  return typeof value === 'string' ? value : null
+}
+
+export function shareMessage(errorType: string | null, status: number) {
+  switch (errorType) {
+    case 'Unauthenticated':
+      return '需要登录。'
+    case 'Revoked':
+      return '分享已撤销。'
+    case 'Expired':
+      return '分享已过期。'
+    case 'Forbidden':
+      return '没有权限。'
+    case 'BadCode':
+      return '提取码不正确。'
+    case 'NotFound':
+      return '没有这个分享。'
+    case 'UnknownUser':
+      return '没有这个用户。'
+    case 'ChildRequired':
+      return '选择文件夹中的一个文件。'
+    case 'InvalidInput':
+      return '填写的内容无法提交。'
+    case 'AnonymousShareDisabled':
+      return '匿名分享已关闭。'
+    default:
+      return `请求没有完成（${status}）。`
+  }
+}
+
+export async function createShare(
+  token: string,
+  input: {
+    itemKind: string
+    itemId: string
+    recipientUsername: string
+    code: string
+    expiresAt: string
+  },
+) {
+  const payload: Record<string, string> = {
+    item_kind: input.itemKind,
+    item_id: input.itemId,
+    recipient_username: input.recipientUsername,
+    code: input.code,
+  }
+  if (input.expiresAt) {
+    payload.expires_at = input.expiresAt
+  }
+  const response = await send('/api/baidudisk/shares', token, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  })
+  const body = await readBody(response)
+  const id =
+    body && typeof body === 'object' && 'id' in body && typeof (body as {id?: unknown}).id === 'string'
+      ? (body as {id: string}).id
+      : null
+  return {status: response.status, id, errorType: errorTypeOf(body)}
+}
+
+export async function revokeShare(token: string, shareId: string) {
+  const response = await send(`/api/baidudisk/shares/${encodeURIComponent(shareId)}/revoke`, token, {
+    method: 'POST',
+  })
+  const body = await readBody(response)
+  return {status: response.status, errorType: errorTypeOf(body)}
+}
+
+export async function openShare(token: string, shareId: string, code: string) {
+  const params = new URLSearchParams()
+  if (code) {
+    params.set('code', code)
+  }
+  const response = await send(`/baidudisk/share/${encodeURIComponent(shareId)}?${params}`, token)
+  const body = await readBody(response)
+  if (!response.ok || !body || typeof body !== 'object' || !('id' in body)) {
+    return {ok: false as const, status: response.status, errorType: errorTypeOf(body)}
+  }
+  return {ok: true as const, status: response.status, preview: body as SharePreview}
+}
+
+export async function openShareContent(
+  token: string,
+  shareId: string,
+  code: string,
+  childId: string | null,
+  name: string,
+) {
+  const params = new URLSearchParams()
+  if (code) {
+    params.set('code', code)
+  }
+  if (childId) {
+    params.set('child_id', childId)
+  }
+  const response = await send(
+    `/baidudisk/share/${encodeURIComponent(shareId)}/content?${params}`,
+    token,
+  )
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!response.ok || contentType.includes('application/json')) {
+    const body = await readBody(response)
+    return {ok: false as const, status: response.status, errorType: errorTypeOf(body)}
+  }
+  saveBlob(await response.blob(), name)
+  return {ok: true as const, status: response.status}
+}
+
+export async function saveShare(
+  token: string,
+  shareId: string,
+  code: string,
+  childId: string | null,
+) {
+  const response = await send(`/baidudisk/share/${encodeURIComponent(shareId)}/save`, token, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({code, child_id: childId}),
+  })
+  const body = await readBody(response)
+  const name =
+    body && typeof body === 'object' && 'name' in body && typeof (body as {name?: unknown}).name === 'string'
+      ? (body as {name: string}).name
+      : null
+  if (response.status !== 201 || !name) {
+    return {ok: false as const, status: response.status, errorType: errorTypeOf(body)}
+  }
+  return {ok: true as const, status: response.status, name}
+}
+
+export async function shareDashboard(token: string) {
+  const response = await send('/baidudisk/share-dashboard', token)
+  const body = await readBody(response)
+  const shares =
+    body && typeof body === 'object' && 'shares' in body && Array.isArray((body as {shares?: unknown}).shares)
+      ? ((body as {shares: DashShare[]}).shares)
+      : null
+  if (!response.ok || !shares) {
+    return {ok: false as const, status: response.status, errorType: errorTypeOf(body), shares: [] as DashShare[]}
+  }
+  return {ok: true as const, status: response.status, errorType: null, shares}
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = name
+  anchor.click()
+  URL.revokeObjectURL(url)
+}

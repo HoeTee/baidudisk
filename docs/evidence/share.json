@@ -1,0 +1,303 @@
+{
+  "base_url": "http://127.0.0.1:8086",
+  "tls_url": "https://127.0.0.1:8443",
+  "https_public": "insufficient",
+  "cases": {
+    "anonymous_share_disabled": {
+      "public": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "AnonymousShareDisabled",
+        "body_is_file": false,
+        "body_len": 39
+      }
+    },
+    "anonymous_share_tls": {
+      "public": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "AnonymousShareDisabled",
+        "body_is_file": false,
+        "body_len": 39
+      },
+      "entry": "https://127.0.0.1:8443",
+      "scope": "loopback",
+      "https_public": "insufficient"
+    },
+    "recipient_revoked": {
+      "api": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "Revoked",
+        "body_is_file": false,
+        "body_len": 24
+      },
+      "page": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "Revoked",
+        "body_is_file": false,
+        "body_len": 24
+      }
+    },
+    "no_auth_correct_code": {
+      "api": {
+        "result": "pass",
+        "http": 401,
+        "content_type": "application/json",
+        "error_type": "Unauthenticated",
+        "body_is_file": false,
+        "body_len": 32
+      },
+      "page": {
+        "result": "pass",
+        "http": 401,
+        "content_type": "application/json",
+        "error_type": "Unauthenticated",
+        "body_is_file": false,
+        "body_len": 32
+      }
+    },
+    "recipient_wrong_code": {
+      "api": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "BadCode",
+        "body_is_file": false,
+        "body_len": 24
+      },
+      "page": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "BadCode",
+        "body_is_file": false,
+        "body_len": 24
+      },
+      "download_count_unchanged": {
+        "result": "pass",
+        "before": {
+          "preview": 0,
+          "download": 0,
+          "save": 0
+        },
+        "after": {
+          "preview": 0,
+          "download": 0,
+          "save": 0
+        }
+      }
+    },
+    "recipient_expired": {
+      "api": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "Expired",
+        "body_is_file": false,
+        "body_len": 24
+      },
+      "page": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "Expired",
+        "body_is_file": false,
+        "body_len": 24
+      }
+    },
+    "other_user_forbidden": {
+      "api": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "Forbidden",
+        "body_is_file": false,
+        "body_len": 26
+      },
+      "page": {
+        "result": "pass",
+        "http": 403,
+        "content_type": "application/json",
+        "error_type": "Forbidden",
+        "body_is_file": false,
+        "body_len": 26
+      }
+    },
+    "recipient_correct_code": {
+      "api": {
+        "result": "pass",
+        "http": 200,
+        "content_type": "text/plain",
+        "error_type": null,
+        "body_is_file": true,
+        "body_len": 28
+      },
+      "page": {
+        "result": "pass",
+        "http": 200,
+        "content_type": "text/plain",
+        "error_type": null,
+        "body_is_file": true,
+        "body_len": 28
+      }
+    },
+    "recipient_direct_file": {
+      "result": "pass",
+      "http": 404,
+      "content_type": "application/json",
+      "error_type": "NotFound",
+      "body_is_file": false,
+      "body_len": 178
+    },
+    "folder_child": {
+      "api": {
+        "result": "pass",
+        "http": 200,
+        "content_type": "text/plain",
+        "error_type": null,
+        "body_is_file": true,
+        "body_len": 21
+      },
+      "page": {
+        "result": "pass",
+        "http": 200,
+        "content_type": "text/plain",
+        "error_type": null,
+        "body_is_file": true,
+        "body_len": 21
+      }
+    },
+    "folder_child_direct": {
+      "result": "pass",
+      "http": 404,
+      "content_type": "application/json",
+      "error_type": "NotFound",
+      "body_is_file": false,
+      "body_len": 178
+    },
+    "counts": {
+      "denied_preview": {
+        "result": "pass",
+        "api": {
+          "result": "pass",
+          "http": 403,
+          "content_type": "application/json",
+          "error_type": "BadCode",
+          "body_is_file": false,
+          "body_len": 24
+        },
+        "page": {
+          "result": "pass",
+          "http": 403,
+          "content_type": "application/json",
+          "error_type": "BadCode",
+          "body_is_file": false,
+          "body_len": 24
+        }
+      },
+      "preview_twice": {
+        "result": "pass",
+        "api": {
+          "result": "pass",
+          "http": 200,
+          "content_type": "application/json",
+          "body_is_file": false
+        },
+        "page": {
+          "result": "pass",
+          "http": 200,
+          "content_type": "application/json",
+          "body_is_file": false
+        },
+        "preview_count": 1
+      },
+      "two_downloads": {
+        "result": "pass",
+        "api": {
+          "result": "pass",
+          "http": 200,
+          "content_type": "text/plain",
+          "error_type": null,
+          "body_is_file": true,
+          "body_len": 28
+        },
+        "page": {
+          "result": "pass",
+          "http": 200,
+          "content_type": "text/plain",
+          "error_type": null,
+          "body_is_file": true,
+          "body_len": 28
+        },
+        "download_count": 4
+      },
+      "denied_download": {
+        "result": "pass",
+        "api": {
+          "result": "pass",
+          "http": 403,
+          "content_type": "application/json",
+          "error_type": "BadCode",
+          "body_is_file": false,
+          "body_len": 24
+        },
+        "page": {
+          "result": "pass",
+          "http": 403,
+          "content_type": "application/json",
+          "error_type": "BadCode",
+          "body_is_file": false,
+          "body_len": 24
+        }
+      },
+      "save": {
+        "page": {
+          "result": "pass",
+          "http": 201,
+          "content_type": "application/json",
+          "error_type": null,
+          "body_is_file": false,
+          "listed": true,
+          "save_count": 1
+        },
+        "api": {
+          "result": "pass",
+          "http": 201,
+          "content_type": "application/json",
+          "error_type": null,
+          "body_is_file": false,
+          "listed": true,
+          "save_count": 1
+        }
+      }
+    },
+    "dashboard_visibility": {
+      "owner": {
+        "result": "pass",
+        "api_seen": true,
+        "page_seen": true
+      },
+      "recipient": {
+        "result": "pass",
+        "api_seen": false,
+        "page_seen": false
+      },
+      "other_user": {
+        "result": "pass",
+        "api_seen": false,
+        "page_seen": false
+      },
+      "admin": {
+        "result": "pass",
+        "api_seen": true,
+        "page_seen": true
+      }
+    }
+  }
+}

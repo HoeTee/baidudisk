@@ -31,11 +31,17 @@ import {
   type SharedDrive,
 } from '../session'
 import ArchivePanel from './archive-panel'
+import DashboardView from './dashboard-view'
+import OpenShareView from './open-share-view'
 import PreviewPane from './preview-pane'
 import SectionTabs, {type Section} from './section-tabs'
+import ShareView from './share-view'
 import TransferControls from './transfer-controls'
 
 const FILE_PANEL_ID = 'file-kind-panel'
+const MODE_PANEL_ID = 'file-mode-panel'
+
+type FileMode = 'files' | 'share' | 'open' | 'dashboard'
 const LIST_ERROR = '读取文件列表失败。'
 
 const FILE_TABS: {kind: BrowseKind; label: string}[] = [
@@ -79,6 +85,7 @@ function FileRow({
   onEdit,
   onPreview,
   onArchive,
+  onShare,
 }: {
   file: DiskFile
   isSelected: boolean
@@ -87,6 +94,7 @@ function FileRow({
   onEdit: (file: DiskFile) => void
   onPreview: (file: DiskFile) => void
   onArchive: (file: DiskFile) => void
+  onShare: (file: DiskFile) => void
 }) {
   return (
     <ListItem
@@ -108,6 +116,7 @@ function FileRow({
             data-preview-file={file.name}
             onClick={() => onPreview(file)}
           />
+          <Button label="分享" size="sm" onClick={() => onShare(file)} />
           <Button label="下载" size="sm" onClick={() => onDownload(file)} />
         </HStack>
       }
@@ -185,6 +194,8 @@ export default function DetailPage({
   const [isUploading, setIsUploading] = useState(false)
   const [archive, setArchive] = useState<OpenArchive | null>(null)
   const [preview, setPreview] = useState<DiskFile | null>(null)
+  const [mode, setMode] = useState<FileMode>('files')
+  const [shareItemId, setShareItemId] = useState('')
   const kindRef = useRef(kind)
   const loadSeq = useRef(0)
   const uploadingRef = useRef(false)
@@ -268,6 +279,7 @@ export default function DetailPage({
         setError('没有找到个人文件夹。')
         return
       }
+      setError('')
       setFolderId(folder.folder.id)
       await loadShared()
     }
@@ -416,6 +428,10 @@ export default function DetailPage({
         onEdit={(item) => void openOffice(item)}
         onPreview={setPreview}
         onArchive={(item) => setArchive({file: item, folderId: parentFolderId})}
+        onShare={(item) => {
+          setShareItemId(item.id)
+          setMode('share')
+        }}
       />
     ))
 
@@ -440,14 +456,35 @@ export default function DetailPage({
                 <Button label="退出" onClick={onLogout} />
               </HStack>
               <SectionTabs value={section} onChange={onSection} />
+              <TabList
+                role="tablist"
+                hasDivider
+                value={mode}
+                onChange={(value) => {
+                  if (value === 'files' || value === 'share' || value === 'open' || value === 'dashboard') {
+                    setMode(value)
+                  }
+                }}
+              >
+                <Tab value="files" label="文件" panelId={MODE_PANEL_ID} />
+                <Tab value="share" label="分享" panelId={MODE_PANEL_ID} />
+                <Tab value="open" label="打开" panelId={MODE_PANEL_ID} />
+                <Tab value="dashboard" label="统计" panelId={MODE_PANEL_ID} />
+              </TabList>
             </VStack>
           </LayoutHeader>
         }
         content={
           <LayoutContent role="main">
-            <VStack gap={4}>
+            <VStack id={MODE_PANEL_ID} role="tabpanel" gap={4}>
               {error ? <Banner status="error" title={error} container="section" /> : null}
-              {office.phase !== 'closed' ? (
+              {mode === 'share' ? (
+                <ShareView token={token} presetItemId={shareItemId} onLogout={onLogout} />
+              ) : mode === 'open' ? (
+                <OpenShareView token={token} onLogout={onLogout} />
+              ) : mode === 'dashboard' ? (
+                <DashboardView token={token} onLogout={onLogout} />
+              ) : office.phase !== 'closed' ? (
                 <EditorSurface session={office} onClose={closeOffice} />
               ) : (
                 <VStack gap={4}>
@@ -520,7 +557,7 @@ export default function DetailPage({
           </LayoutContent>
         }
         end={
-          isNarrow || office.phase !== 'closed' ? undefined : (
+          mode !== 'files' || isNarrow || office.phase !== 'closed' ? undefined : (
             <LayoutPanel width={320} padding={4} role="complementary">
               {uploadPanel}
             </LayoutPanel>
