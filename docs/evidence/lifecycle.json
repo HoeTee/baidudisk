@@ -84,10 +84,13 @@
       "historical_version_nos_match": true,
       "initial_count": 1,
       "list_count": 100,
+      "older_version_before_current": true,
       "other_user_download_http": 404,
       "other_user_versions_http": 404,
       "put_failures": 0,
-      "result": "pass"
+      "result": "pass",
+      "version_download_list_http": 200,
+      "version_download_logged": 101
     },
     "version_restore_displaced_content": {
       "displaced_still_listed": true,

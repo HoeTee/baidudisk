@@ -48,7 +48,7 @@ export default function OperationsPage({
       contentWidth={1000}
       header={
         <LayoutHeader hasDivider padding={4}>
-          <HStack gap={4} vAlign="center">
+          <HStack gap={4} vAlign="center" wrap="wrap">
             <Heading level={1}>操作记录</Heading>
             <Button label="返回文件" onClick={onBack} />
             <Button label="退出" onClick={onLogout} />
@@ -70,7 +70,11 @@ export default function OperationsPage({
                   <ListItem
                     key={item.id}
                     label={`${ACTION_LABEL[item.action] ?? item.action} ${item.resource_name}`}
-                    description={`${item.created_at}${item.byte_count == null ? '' : `，${item.byte_count} 字节`}`}
+                    description={
+                      <Text type="supporting">
+                        {`${item.created_at}${item.byte_count == null ? '' : `，${item.byte_count} 字节`}`}
+                      </Text>
+                    }
                   />
                 ))}
               </List>

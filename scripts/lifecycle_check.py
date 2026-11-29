@@ -506,6 +506,14 @@ def run_checks(env, evidence, results, finish) -> int:
     historical_match = historical_numbers == list(range(2, 101)) and all(
         downloaded.get(number) == f"C{number - 1:03d}".encode() for number in range(2, 101)
     )
+    older_at = by_no.get(2, {}).get("created_at")
+    newer_at = current.get("created_at") if current else None
+    times_distinct = False
+    if isinstance(older_at, str) and isinstance(newer_at, str):
+        times_distinct = parse_time(older_at) < parse_time(newer_at)
+    version_download_http, version_download_count, _ = wait_count(
+        a_token, "download", version_name, 1, 8
+    )
     boundary_ok = (
         version_status == 201
         and first_status == 200
@@ -521,6 +529,8 @@ def run_checks(env, evidence, results, finish) -> int:
         and current_bytes == b"C100"
         and not c0_present
         and historical_match
+        and times_distinct
+        and version_download_count >= 1
     )
     b_versions, _ = request("GET", f"/api/files/{version_id}/versions", token=b_token)
     b_download, _ = request("GET", f"/api/files/{version_id}", token=b_token)
@@ -532,6 +542,9 @@ def run_checks(env, evidence, results, finish) -> int:
         "current_is_c100": current_bytes == b"C100",
         "c0_still_listed": c0_present,
         "historical_version_nos_match": historical_numbers == list(range(2, 101)),
+        "older_version_before_current": times_distinct,
+        "version_download_logged": version_download_count,
+        "version_download_list_http": version_download_http,
         "put_failures": sum(1 for code in put_codes if code != 200),
         "other_user_versions_http": b_versions,
         "other_user_download_http": b_download,

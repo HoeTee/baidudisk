@@ -75,6 +75,31 @@ export async function restoreVersion(token: string, fileId: string, versionNo: n
   return {status: response.status}
 }
 
+export async function replaceContent(token: string, fileId: string, file: File) {
+  const response = await send(`/api/files/${fileId}/content`, token, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/octet-stream'},
+    body: file,
+  })
+  return {status: response.status}
+}
+
+export async function downloadVersion(token: string, fileName: string, fileId: string, versionNo: number) {
+  const response = await send(`/api/files/${fileId}/versions/${versionNo}`, token)
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!response.ok || contentType.includes('application/json')) {
+    return {ok: false as const, status: response.status}
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `${fileName}.v${versionNo}`
+  anchor.click()
+  URL.revokeObjectURL(url)
+  return {ok: true as const, status: response.status}
+}
+
 export async function listOperations(token: string) {
   const response = await send('/api/operations', token)
   if (!response.ok) {

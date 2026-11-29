@@ -62,7 +62,7 @@ export default function TrashPage({
       contentWidth={1000}
       header={
         <LayoutHeader hasDivider padding={4}>
-          <HStack gap={4} vAlign="center">
+          <HStack gap={4} vAlign="center" wrap="wrap">
             <Heading level={1}>回收站</Heading>
             <Button label="返回文件" onClick={onBack} />
             <Button label="退出" onClick={onLogout} />
@@ -84,7 +84,9 @@ export default function TrashPage({
                   <ListItem
                     key={item.id}
                     label={item.name}
-                    description={`删除于 ${item.trashedAt}，保留到 ${item.expiresAt}`}
+                    description={
+                      <Text type="supporting">{`保留到 ${item.expiresAt}。删除于 ${item.trashedAt}`}</Text>
+                    }
                     endContent={
                       <Button
                         label="恢复"

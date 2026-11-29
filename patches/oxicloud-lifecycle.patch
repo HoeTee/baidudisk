@@ -391,10 +391,10 @@ index ea58911..86a540f 100644
  pub struct MoveFilePayload {
 diff --git a/src/interfaces/api/handlers/lifecycle_handler.rs b/src/interfaces/api/handlers/lifecycle_handler.rs
 new file mode 100644
-index 0000000..355df10
+index 0000000..b38a3fe
 --- /dev/null
 +++ b/src/interfaces/api/handlers/lifecycle_handler.rs
-@@ -0,0 +1,356 @@
+@@ -0,0 +1,362 @@
 +//! HTTP surface for content versions and member operation logs.
 +//!
 +//! `PUT /api/files/{id}/content` replaces bytes through
@@ -514,12 +514,18 @@ index 0000000..355df10
 +    };
 +    let disposition =
 +        super::file_handler::build_content_disposition(&body.file_name, &body.mime_type, false);
++    let actor = callers.0.iter().find_map(|subject| match subject {
++        Subject::User(id) => Some(*id),
++        Subject::Group(_) | Subject::Token(_) => None,
++    });
++    let expected = u64::try_from(body.size_bytes.max(0)).unwrap_or(0);
++    let completion = download_completion(&state, actor, &id, &body.file_name, expected);
 +    axum::response::Response::builder()
 +        .status(StatusCode::OK)
 +        .header(header::CONTENT_TYPE, body.mime_type)
-+        .header(header::CONTENT_LENGTH, body.size_bytes.max(0))
++        .header(header::CONTENT_LENGTH, expected)
 +        .header(header::CONTENT_DISPOSITION, disposition)
-+        .body(Body::from_stream(stream))
++        .body(logs::logged_stream_body(stream, expected, completion))
 +        .unwrap()
 +        .into_response()
 +}
@@ -1191,10 +1197,10 @@ index 0000000..cf09261
 +}
 diff --git a/src/lifecycle/versions.rs b/src/lifecycle/versions.rs
 new file mode 100644
-index 0000000..35e677b
+index 0000000..b697626
 --- /dev/null
 +++ b/src/lifecycle/versions.rs
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,236 @@
 +//! Previous contents of a file.
 +//!
 +//! The live `storage.files` row is the current version. A row here is one
@@ -1235,13 +1241,14 @@ index 0000000..35e677b
 +    expected_hash: Option<&str>,
 +    caller_id: Uuid,
 +) -> Result<(), sqlx::Error> {
-+    let current = sqlx::query_as::<_, (String, i64)>(
-+        "SELECT blob_hash, size FROM storage.files WHERE id = $1::uuid FOR UPDATE",
++    let current = sqlx::query_as::<_, (String, i64, DateTime<Utc>)>(
++        "SELECT blob_hash, size, content_modified_at
++           FROM storage.files WHERE id = $1::uuid FOR UPDATE",
 +    )
 +    .bind(file_id)
 +    .fetch_optional(&mut **tx)
 +    .await?;
-+    let Some((old_hash, old_size)) = current else {
++    let Some((old_hash, old_size, old_modified_at)) = current else {
 +        return Ok(());
 +    };
 +    if old_hash == new_hash {
@@ -1269,14 +1276,15 @@ index 0000000..35e677b
 +
 +    sqlx::query(
 +        "INSERT INTO storage.file_versions
-+            (file_id, version_no, content_hash, size_bytes, created_by)
-+         VALUES ($1::uuid, $2, $3, $4, $5)",
++            (file_id, version_no, content_hash, size_bytes, created_by, created_at)
++         VALUES ($1::uuid, $2, $3, $4, $5, $6)",
 +    )
 +    .bind(file_id)
 +    .bind(version_no)
 +    .bind(old_hash)
 +    .bind(old_size)
 +    .bind(caller_id)
++    .bind(old_modified_at)
 +    .execute(&mut **tx)
 +    .await?;
 +    Ok(())

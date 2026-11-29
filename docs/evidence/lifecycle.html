@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>生命周期验收 2026-11-29</title>
+  <style>
+    body { font-family: sans-serif; line-height: 1.5; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <h1>生命周期验收</h1>
+  <p>SPEC 版本日期是 2026-11-29，时区 Asia/Shanghai。分支 <code>cursor/lifecycle-trash-versions-logs-18cb</code>。基线 <code>aee0d5134aba6216a232bc492c73ddd7655332bf</code>。这项报告不合并到主干。</p>
+  <h2>怎么复跑</h2>
+  <ol>
+    <li>在仓库根目录执行 <code>bash scripts/lifecycle-check.sh</code>。</li>
+    <li>脚本会在需要时打上 <code>patches/oxicloud-lifecycle.patch</code>，用 Rust 1.85 或更新的编译器构建 OxiCloud，并以 <code>OXICLOUD_TRASH_RETENTION_DAYS=90</code> 启动。</li>
+    <li>结果写入 <code>docs/evidence/lifecycle.json</code>。口令、令牌和密钥不写入该文件。</li>
+  </ol>
+  <h2>2026-11-29 这次运行</h2>
+  <p>环境是这台云端虚拟机。Rust 是 1.100.1。服务进程是 <code>third_party/oxicloud/target/release/oxicloud</code>，监听 <code>127.0.0.1:8086</code>。网页包是 <code>assets/index-DhMmt7Mt.js</code>。十项结果都是 pass。</p>
+  <table>
+    <thead><tr><th>项</th><th>结果</th><th>看到的事实</th></tr></thead>
+    <tbody>
+      <tr><td>删除后离开普通列表并进入回收站</td><td>pass</td><td>删除返回 204，列表里没有该文件，回收站里有。</td></tr>
+      <tr><td>保留期内恢复</td><td>pass</td><td>恢复返回 200，文件回到列表，回收站里没有。</td></tr>
+      <tr><td>保留 90 天</td><td>pass</td><td><code>expires_at</code> 与 <code>trashed_at</code> 相差 7776000 秒。</td></tr>
+      <tr><td>90 天清理边界</td><td>pass</td><td>把 <code>trashed_at</code> 改到 91 天前的文件，在 <code>POST /api/admin/jobs/trash_cleanup/trigger</code> 之后返回 404。89 天前的文件仍在回收站。</td></tr>
+      <tr><td>别人的回收站</td><td>pass</td><td>用户 B 的列表里没有用户 A 的条目，恢复返回 404。</td></tr>
+      <tr><td>最近 100 个版本</td><td>pass</td><td>创建 C0 再替换 100 次后，列表 100 条，当前是 C100 和版本 101，C0 不在列表里。版本 2 的时间早于当前版本。</td></tr>
+      <tr><td>恢复历史版本</td><td>pass</td><td>恢复版本 50 后，当前内容是 C049，被换下的 C100 仍在列表里。</td></tr>
+      <tr><td>上传、下载、删除记录</td><td>pass</td><td>三项各有一条完成记录。管理员可以按操作者过滤。</td></tr>
+      <tr><td>未完成的下载</td><td>pass</td><td>未登录下载返回 401 且没有记录。读了 1 字节后断开的 11MB 下载没有记录。打开历史版本并读完会记一条下载，这次记了 101 条。</td></tr>
+      <tr><td>未登录和越权</td><td>pass</td><td>回收站、版本和操作记录在没有令牌时返回 401。用户 A 查询用户 B 的记录返回 403。</td></tr>
+    </tbody>
+  </table>
+  <h2>网页</h2>
+  <p>Chrome 打开 Astryx 页面，登录用户 A。删除、恢复、保存新版本、打开旧版本和操作记录都按上面的接口行为发生。390px 宽度下，回收站的保留时间和版本时间都能读完，顶栏按钮换行，不再被截成省略号。</p>
+  <h2>没有测成通过的边界</h2>
+  <p><code>POST /api/batch/files/delete</code> 和原生 WebDAV DELETE 仍然直接删除，不进回收站。这次验收没有把这两条标成通过。</p>
+</body>
+</html>
