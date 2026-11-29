@@ -42,6 +42,8 @@ bash scripts/foundation-up.sh start
 
 打开 `http://127.0.0.1:8086/`。页面应带 `data-baidudisk-ui="astryx"`，并且 HTML 里没有 `/_app/immutable`。
 
+这一节的 `8086` 是单独跑地基时的 OxiCloud。若再执行 `scripts/controls-up.sh`，OxiCloud 改到 `18086`，浏览器改走 `8086` 上的 `controls`。端口和顺序见 [docs/controls.md](controls.md)。
+
 测试账号由检查脚本创建。用户名是 `foundation-admin`、`user-a` 和 `user-b`。口令只在 `.foundation/local.env`。
 
 ## 复跑第 4 章

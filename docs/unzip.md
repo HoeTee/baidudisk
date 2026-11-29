@@ -16,7 +16,7 @@ SPEC §3.3 写的是「16G」。这里的上限是 16 GiB，也就是 `16 * 1024
 
 ## 启动
 
-先按 [docs/foundation.md](foundation.md) 把 OxiCloud 启动在 `127.0.0.1:8086`。再在仓库根目录执行：
+只跑解压、不起传输管控时，先按 [docs/foundation.md](foundation.md) 把 OxiCloud 启动在 `127.0.0.1:8086`。再在仓库根目录执行：
 
 ```bash
 cargo build --manifest-path services/unzip/Cargo.toml --release
@@ -24,7 +24,9 @@ UNZIP_UPSTREAM=http://127.0.0.1:8086 UNZIP_LISTEN=127.0.0.1:8090 \
   ./services/unzip/target/release/baidudisk-unzip
 ```
 
-浏览器打开 `http://127.0.0.1:8090/`。压缩包接口在这个进程上，其余请求转发到 OxiCloud。
+这时浏览器打开 `http://127.0.0.1:8090/`。压缩包接口在这个进程上，其余请求转发到 OxiCloud。`UNZIP_UPSTREAM` 同时作为文件读取和页面转发的上游。
+
+和传输管控一起跑时，不要再把 OxiCloud 留在 `8086`，也不要让浏览器改走 `8090`。用 [docs/controls.md](controls.md) 里的 `scripts/controls-up.sh`。那条命令让 OxiCloud 听 `18086`，`controls` 听 `8086` 和 `8443`，解压听 `8090`。浏览器打开 `http://127.0.0.1:8086/`。压缩包字节从 `18086` 读取，避免和下载计数抢同一条公共入口。页面上的「查看内容」由 `8086` 把 `/api/archives` 转到 `8090`。
 
 OxiCloud v0.10.1 的默认上传上限和默认用户配额都是 10 GiB（`10737418240` 字节）。解压服务自己的单包上限仍是 16 GiB。要把一个 16 GiB 的压缩包放进网盘，需要在本地、未提交的 OxiCloud 环境里把 `OXICLOUD_MAX_UPLOAD_SIZE` 和新建用户的配额提高到不少于 `17179869184`，并用分片上传。直接的 `POST /api/files/upload` 在这个发行版里仍受编译进去的 10 GiB 请求体上限约束。不要把这两项默认值写进 `scripts/foundation-up.sh`。
 

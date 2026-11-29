@@ -6,4 +6,4 @@
 
 启动和复跑步骤见 [docs/foundation.md](docs/foundation.md)。已核对的接口见 [docs/api-foundation.md](docs/api-foundation.md)。
 
-这一版不做分享看板、在线办公、在线解压、水印、2048G 大文件或检索。
+这一版不做分享看板、在线办公、在线解压、2048G 大文件或检索。水印、下载开关和每人下载次数见 [docs/controls.md](docs/controls.md)。

@@ -1,0 +1,101 @@
+{
+  "accounts_ready": {
+    "status": "pass",
+    "admin_role": "owner"
+  },
+  "default_text_download": {
+    "status": "pass",
+    "http": 200,
+    "sha256": "ed6964a5a6f862d3df24a30a63e05a1324e4c53518ec0365fdc8bf4a757cea4f",
+    "matches_upload": true
+  },
+  "default_png_download": {
+    "status": "pass",
+    "http": 200,
+    "sha256": "11f0bf578b73ab71611eef45b9abd31a0f6a3e59ac8199179356c231896b3878",
+    "matches_upload": true
+  },
+  "watermark_text": {
+    "status": "pass",
+    "http": 200,
+    "body_unchanged": true,
+    "header_present": true
+  },
+  "watermark_png": {
+    "status": "pass",
+    "http": 200,
+    "content_type": "image/png",
+    "body_differs": true,
+    "white_pixel_darker": true,
+    "stored_object_is_original": true,
+    "header_present": true
+  },
+  "org_downloads_disabled": {
+    "status": "pass",
+    "file_http": 403,
+    "folder_http": 403,
+    "batch_http": 403,
+    "file_is_payload": false,
+    "folder_is_zip": false,
+    "batch_is_zip": false
+  },
+  "user_download_denied": {
+    "status": "pass",
+    "http": 403,
+    "body_is_payload": false
+  },
+  "user_a_own_download": {
+    "status": "pass",
+    "http": 200,
+    "matches_upload": true
+  },
+  "download_limit": {
+    "status": "pass",
+    "statuses": [
+      200,
+      200,
+      403
+    ],
+    "tally": 2,
+    "max": 2
+  },
+  "max_zero": {
+    "status": "pass",
+    "http": 403,
+    "tally": 0,
+    "body_is_payload": false
+  },
+  "user_policy_write": {
+    "status": "pass",
+    "http": 403,
+    "flags_unchanged": true
+  },
+  "parallel_limit": {
+    "status": "pass",
+    "statuses": [
+      200,
+      403
+    ],
+    "tally": 1
+  },
+  "https_local": {
+    "status": "pass",
+    "version": "0.10.1",
+    "curl_exit": 0,
+    "scope": "loopback"
+  },
+  "https_public": {
+    "status": "insufficient",
+    "version": "0.10.1",
+    "curl_exit": 0,
+    "hostname_stored": false,
+    "reason": "a temporary tunnel only fetched /api/config from the loopback proxy; that is not a production or public HTTPS deployment"
+  },
+  "aes256": {
+    "status": "insufficient",
+    "local_sse": true,
+    "plaintext_matches": true,
+    "reason": "local MinIO KMS and SSE-S3 are not a measurement of the company object store",
+    "objects_uploaded_before_switch": "not_claimed_encrypted"
+  }
+}

@@ -13,6 +13,9 @@ MINIO_URL="https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T1
 MINIO_SHA256="7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f"
 MC_URL="https://github.com/minio/mc/releases/download/RELEASE.2025-08-13T08-35-41Z/mc.linux-amd64.RELEASE.2025-08-13T08-35-41Z"
 MC_SHA256="01f866e9c5f9b87c2b09116fa5d7c06695b106242d829a8bb32990c00312e891"
+# OxiCloud's own bind port. Alone, the default 8086 is also the browser port.
+# scripts/controls-up.sh sets this to 18086. Then 8086 is controls, not OxiCloud.
+OXICLOUD_PORT="${BAIDUDISK_OXICLOUD_PORT:-8086}"
 
 if [[ -f /exec-daemon/tmux.portal.conf ]]; then
 	TMUX=(tmux -f /exec-daemon/tmux.portal.conf)
@@ -21,6 +24,11 @@ else
 fi
 
 log() { printf '%s\n' "$*"; }
+
+if [[ ! "$OXICLOUD_PORT" =~ ^[0-9]+$ ]]; then
+	log "BAIDUDISK_OXICLOUD_PORT must be a port number"
+	exit 1
+fi
 
 need() {
 	if ! command -v "$1" >/dev/null 2>&1; then
@@ -181,17 +189,18 @@ reset_database() {
 }
 
 write_oxicloud_env() {
-	python3 - "$ROOT" "$RUNTIME/local.env" "$RUNTIME/oxicloud.env" <<'PY'
+	python3 - "$ROOT" "$RUNTIME/local.env" "$RUNTIME/oxicloud.env" "$OXICLOUD_PORT" <<'PY'
 import pathlib, sys
-root, src, dest = map(pathlib.Path, sys.argv[1:])
+root, src, dest = map(pathlib.Path, sys.argv[1:4])
+port = sys.argv[4]
 vals = {}
 for line in src.read_text().splitlines():
     if "=" in line and not line.startswith("#"):
         k, v = line.split("=", 1)
         vals[k] = v
 text = f"""OXICLOUD_SERVER_HOST=127.0.0.1
-OXICLOUD_SERVER_PORT=8086
-OXICLOUD_BASE_URL=http://127.0.0.1:8086
+OXICLOUD_SERVER_PORT={port}
+OXICLOUD_BASE_URL=http://127.0.0.1:{port}
 OXICLOUD_COOKIE_SECURE=false
 OXICLOUD_DISABLE_REGISTRATION=true
 OXICLOUD_ENABLE_VIDEO_THUMBNAILS=false
@@ -312,7 +321,7 @@ stop_oxicloud() {
 	fi
 	local i
 	for i in $(seq 1 20); do
-		if ! curl -sf -o /dev/null http://127.0.0.1:8086/ready; then
+		if ! curl -sf -o /dev/null "http://127.0.0.1:${OXICLOUD_PORT}/ready"; then
 			return 0
 		fi
 		sleep 0.25
@@ -335,7 +344,7 @@ start_oxicloud() {
 	fi
 	local i code
 	for i in $(seq 1 40); do
-		code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8086/ready || true)"
+		code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${OXICLOUD_PORT}/ready" || true)"
 		if [[ "$code" == "200" ]]; then
 			log "oxicloud ready"
 			return 0

@@ -488,3 +488,80 @@ async fn mock_upload(headers: axum::http::HeaderMap) -> axum::response::Response
 }
 
 use axum::response::IntoResponse;
+
+#[tokio::test]
+async fn archive_byte_reads_stay_on_the_file_upstream() {
+    let zip = std::sync::Arc::new(python_zip("ok", &[]));
+    let file_hits = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let proxy_hits = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let file_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let file_addr = file_listener.local_addr().unwrap();
+    let file_zip = zip.clone();
+    let file_log = file_hits.clone();
+    tokio::spawn(async move {
+        let router = axum::Router::new().route(
+            "/api/files/{id}",
+            axum::routing::get(move |path: axum::extract::Path<String>, headers: axum::http::HeaderMap, query: axum::extract::RawQuery| {
+                let zip = file_zip.clone();
+                let file_log = file_log.clone();
+                async move {
+                    let range = headers
+                        .get(header::RANGE)
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or("")
+                        .to_string();
+                    file_log.lock().unwrap().push(range);
+                    mock_file(path, headers, query, zip).await
+                }
+            }),
+        );
+        axum::serve(file_listener, router).await.unwrap();
+    });
+    let proxy_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_addr = proxy_listener.local_addr().unwrap();
+    let proxy_log = proxy_hits.clone();
+    tokio::spawn(async move {
+        let router = axum::Router::new().fallback(move |request: Request<Body>| {
+            let proxy_log = proxy_log.clone();
+            async move {
+                proxy_log.lock().unwrap().push(request.uri().path().to_string());
+                axum::response::Response::builder()
+                    .status(StatusCode::NO_CONTENT)
+                    .body(Body::empty())
+                    .unwrap()
+            }
+        });
+        axum::serve(proxy_listener, router).await.unwrap();
+    });
+    let app = App::split(
+        format!("http://{file_addr}"),
+        format!("http://{proxy_addr}"),
+    )
+    .router();
+    let listed = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/archives/file-a")
+                .header(header::AUTHORIZATION, "Bearer secret")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(listed.status(), StatusCode::OK);
+    let ranges = file_hits.lock().unwrap().clone();
+    assert!(ranges.iter().any(|range| range.starts_with("bytes=")));
+    assert!(proxy_hits.lock().unwrap().is_empty());
+    let proxied = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/config")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(proxied.status(), StatusCode::NO_CONTENT);
+    assert_eq!(proxy_hits.lock().unwrap().as_slice(), ["/api/config"]);
+}
