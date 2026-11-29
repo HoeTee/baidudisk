@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Start Collabora CODE for a local WOPI test and restart OxiCloud so it reads it.
 # CODE is not a production editor. A green run is not approval to deploy or to buy a paid edition.
 set -euo pipefail
 
@@ -7,8 +6,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUNTIME="$ROOT/.foundation"
 CODE_IMAGE="${CODE_IMAGE:-collabora/code:26.04.6.2.1}"
 CONTAINER="baidudisk-code"
-ANCESTOR_A="http://127.0.0.1:8086"
-ANCESTOR_B="http://localhost:8086"
+# The browser stays on loopback. The container reaches OxiCloud through the
+# docker bridge, so the test bind is 0.0.0.0 and the WOPI callback host is
+# host.docker.internal. Chapter 4 leaves the bind at 127.0.0.1.
+PUBLIC_URL="http://127.0.0.1:8086"
+CALLBACK_URL="http://host.docker.internal:8086"
+LOCALHOST_URL="http://localhost:8086"
 
 log() { printf '%s\n' "$*"; }
 
@@ -26,32 +29,37 @@ fi
 install -d -m 700 "$RUNTIME"
 umask 077
 cat > "$RUNTIME/office.env" <<EOF
+OXICLOUD_SERVER_HOST=0.0.0.0
 OXICLOUD_WOPI_ENABLED=true
 OXICLOUD_WOPI_DISCOVERY_URL=http://127.0.0.1:9980/hosting/discovery
-OXICLOUD_WOPI_BASE_URL=http://host.docker.internal:8086
-OXICLOUD_WOPI_PUBLIC_BASE_URL=${ANCESTOR_A}
+OXICLOUD_WOPI_BASE_URL=${CALLBACK_URL}
+OXICLOUD_WOPI_PUBLIC_BASE_URL=${PUBLIC_URL}
 EOF
 chmod 600 "$RUNTIME/office.env"
 
 bash "$ROOT/scripts/foundation-up.sh" restart-oxicloud
 
-# Drop and recreate only the named test container. It has no volume.
 if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
 	docker rm -f "$CONTAINER" >/dev/null
 fi
 
-# extra_params names both browser origins. The 26.04 entrypoint splits that
-# variable on spaces, so the same pair is repeated as one argument.
+# The image entrypoint is coolwsd. aliasgroup1 is the WOPISrc origin.
+# SYS_ADMIN and an open seccomp profile are what this CODE image needs to
+# build its document jail. They are for this local test container only.
 docker run -d \
 	--name "$CONTAINER" \
 	--add-host=host.docker.internal:host-gateway \
 	--cap-add MKNOD \
+	--cap-add SYS_ADMIN \
+	--cap-add SYS_CHROOT \
+	--security-opt seccomp=unconfined \
 	-p 127.0.0.1:9980:9980 \
-	-e "aliasgroup1=http://host.docker.internal:8086" \
-	-e "extra_params=--o:ssl.enable=false --o:net.frame_ancestors=${ANCESTOR_A} --o:net.frame_ancestors=${ANCESTOR_B}" \
+	-e "aliasgroup1=${CALLBACK_URL}" \
+	-e "extra_params=--o:ssl.enable=false --o:ssl.termination=false" \
 	"$CODE_IMAGE" \
 	--o:ssl.enable=false \
-	--o:net.frame_ancestors="${ANCESTOR_A} ${ANCESTOR_B}" \
+	--o:ssl.termination=false \
+	--o:net.content_security_policy="frame-ancestors ${PUBLIC_URL} ${LOCALHOST_URL};" \
 	>/dev/null
 
 log "collabora listening on 127.0.0.1:9980"

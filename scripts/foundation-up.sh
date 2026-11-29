@@ -210,15 +210,25 @@ OXICLOUD_STORAGE_s3_test_S3_FORCE_PATH_STYLE=true
 """
 office = root / ".foundation" / "office.env"
 if office.is_file():
-    extra = []
+    override = {}
     for line in office.read_text().splitlines():
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
         if key and key.replace("_", "").isalnum():
-            extra.append(f"{key}={value}")
-    if extra:
-        text += "".join(f"{line}\n" for line in extra)
+            override[key] = value
+    if override:
+        merged = []
+        for line in text.splitlines():
+            if "=" in line and not line.startswith("#"):
+                key, _value = line.split("=", 1)
+                if key in override:
+                    merged.append(f"{key}={override.pop(key)}")
+                    continue
+            merged.append(line)
+        for key, value in override.items():
+            merged.append(f"{key}={value}")
+        text = "\n".join(merged) + "\n"
 dest.write_text(text)
 dest.chmod(0o600)
 print("oxicloud env written")
