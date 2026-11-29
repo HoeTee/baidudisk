@@ -1,3 +1,65 @@
+diff --git a/migrations/20261129000000_file_versions_and_operation_logs.sql b/migrations/20261129000000_file_versions_and_operation_logs.sql
+new file mode 100644
+index 0000000..aac10f3
+--- /dev/null
++++ b/migrations/20261129000000_file_versions_and_operation_logs.sql
+@@ -0,0 +1,56 @@
++-- Previous file contents and member operation logs.
++--
++-- A historical row holds one extra blob reference so replacing content
++-- does not free the bytes the previous version still names. The live
++-- file row stays the current version and keeps its own blob reference.
++--
++-- The delete trigger is the only decrement for these rows. Prune and
++-- ON DELETE CASCADE both rely on it. Do not decrement again in Rust.
++
++CREATE TABLE IF NOT EXISTS storage.file_versions (
++    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
++    file_id      UUID NOT NULL REFERENCES storage.files(id) ON DELETE CASCADE,
++    version_no   BIGINT NOT NULL,
++    content_hash TEXT NOT NULL,
++    size_bytes   BIGINT NOT NULL,
++    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
++    created_by   UUID,
++    UNIQUE (file_id, version_no)
++);
++
++COMMENT ON TABLE storage.file_versions IS
++    'Previous contents of a file. At most 99 rows are kept per file. The live storage.files row is the current version and is not stored here.';
++
++CREATE OR REPLACE FUNCTION storage.decrement_file_version_blob_ref()
++RETURNS trigger AS $$
++BEGIN
++    -- Same dispatch as storage.decrement_blob_ref: one counter, manifest first.
++    IF EXISTS (
++        SELECT 1 FROM storage.chunk_manifests
++         WHERE file_hash = OLD.content_hash
++    ) THEN
++        UPDATE storage.chunk_manifests
++           SET ref_count = GREATEST(ref_count - 1, 0)
++         WHERE file_hash = OLD.content_hash;
++    ELSE
++        UPDATE storage.blobs
++           SET ref_count   = GREATEST(ref_count - 1, 0),
++               orphaned_at = CASE
++                                WHEN GREATEST(ref_count - 1, 0) = 0
++                                THEN now()
++                                ELSE orphaned_at
++                             END
++         WHERE hash = OLD.content_hash;
++    END IF;
++    RETURN OLD;
++END;
++$$ LANGUAGE plpgsql;
++
++DROP TRIGGER IF EXISTS trg_file_versions_decrement_blob_ref ON storage.file_versions;
++CREATE TRIGGER trg_file_versions_decrement_blob_ref
++    AFTER DELETE ON storage.file_versions
++    FOR EACH ROW
++    EXECUTE FUNCTION storage.decrement_file_version_blob_ref();
++
++COMMENT ON FUNCTION storage.decrement_file_version_blob_ref() IS
++    'Decrement the blob or manifest ref held by a deleted file_versions row. Manifest-first, matching storage.decrement_blob_ref.';
 diff --git a/src/application/services/trash_service.rs b/src/application/services/trash_service.rs
 index 39dadc8..890ba64 100644
 --- a/src/application/services/trash_service.rs
@@ -67,6 +129,370 @@ index 2f0be63..3036eaf 100644
      ("storage", "OXICLOUD_STORAGE_RETRY_BACKOFF_MULTIPLIER"),
      ("storage", "OXICLOUD_STORAGE_RETRY_ENABLED"),
      ("storage", "OXICLOUD_STORAGE_RETRY_INITIAL_BACKOFF_MS"),
+diff --git a/src/infrastructure/repositories/pg/file_blob_write_repository.rs b/src/infrastructure/repositories/pg/file_blob_write_repository.rs
+index 924c7c7..a30575b 100644
+--- a/src/infrastructure/repositories/pg/file_blob_write_repository.rs
++++ b/src/infrastructure/repositories/pg/file_blob_write_repository.rs
+@@ -215,7 +215,26 @@ impl FileBlobWriteRepository {
+         // in `pg_job_store::RUN_SUMMARY_SELECT_LIST`.
+         let (old_hash, content_modified_at, matched) =
+             match retry_on_deadlock("files.swap_blob_hash", || {
+-                sqlx::query_as::<_, (String, i64, bool)>(concat!(
++                let pool = Arc::clone(&self.pool);
++                let file_id = file_id.to_string();
++                let new_hash_owned = new_hash.to_string();
++                let expected_owned = expected_hash.map(str::to_string);
++                let modified_epoch = modified_at.map(|stamp| stamp as f64);
++                let new_size = new_size;
++                let caller_id = caller_id;
++                async move {
++                    let mut tx = pool.begin().await?;
++                    // Same transaction as the blob swap. Identical hashes and
++                    // a lost compare-and-swap write no historical row.
++                    crate::lifecycle::versions::snapshot_before_swap(
++                        &mut tx,
++                        &file_id,
++                        &new_hash_owned,
++                        expected_owned.as_deref(),
++                        caller_id,
++                    )
++                    .await?;
++                    let row = sqlx::query_as::<_, (String, i64, bool)>(concat!(
+                     r#"
+                 WITH old AS (
+                     SELECT id, blob_hash FROM storage.files WHERE id = $3::uuid FOR UPDATE
+@@ -281,13 +300,22 @@ impl FileBlobWriteRepository {
+                   FROM upd
+                 "#
+                 ))
+-                .bind(new_hash)
+-                .bind(new_size)
+-                .bind(file_id)
+-                .bind(modified_at.map(|t| t as f64))
+-                .bind(caller_id)
+-                .bind(expected_hash)
+-                .fetch_optional(self.pool.as_ref())
++                    .bind(&new_hash_owned)
++                    .bind(new_size)
++                    .bind(&file_id)
++                    .bind(modified_epoch)
++                    .bind(caller_id)
++                    .bind(expected_owned.as_deref())
++                    .fetch_optional(&mut *tx)
++                    .await?;
++                    if matches!(row, Some((_, _, true))) {
++                        crate::lifecycle::versions::prune_file_versions(&mut tx, &file_id).await?;
++                        tx.commit().await?;
++                    } else {
++                        tx.rollback().await?;
++                    }
++                    Ok(row)
++                }
+             })
+             .await
+             {
+diff --git a/src/interfaces/api/handlers/lifecycle_handler.rs b/src/interfaces/api/handlers/lifecycle_handler.rs
+new file mode 100644
+index 0000000..825995a
+--- /dev/null
++++ b/src/interfaces/api/handlers/lifecycle_handler.rs
+@@ -0,0 +1,251 @@
++//! HTTP surface for content versions and member operation logs.
++//!
++//! `PUT /api/files/{id}/content` replaces bytes through
++//! `FileUploadService::update_file_content_by_id_with_perms`, so the
++//! version snapshot runs once, inside the blob swap.
++//!
++//! `POST /api/files/{id}/versions/{version_no}/restore` uses that same
++//! swap. The bytes that were current become a new historical row, and
++//! the chosen historical bytes become the live file.
++
++use std::sync::Arc;
++
++use axum::Json;
++use axum::body::Body;
++use axum::extract::{Path, State};
++use axum::http::{StatusCode, header};
++use axum::response::IntoResponse;
++use serde::Serialize;
++use uuid::Uuid;
++
++use crate::application::ports::file_ports::{FileManagementUseCase, StoredBlob};
++use crate::common::di::AppState;
++use crate::domain::services::authorization::{Permission, Subject};
++use crate::interfaces::errors::AppError;
++use crate::interfaces::middleware::auth::{AuthUser, CallerSubjects};
++use crate::interfaces::upload_ingest::ingest_body_to_cas;
++use crate::lifecycle::versions::{self, VersionItem};
++
++fn pool(state: &AppState) -> Result<Arc<sqlx::PgPool>, AppError> {
++    state
++        .db_pool
++        .clone()
++        .ok_or_else(|| AppError::internal_error("database pool is not configured".to_string()))
++}
++
++#[derive(Serialize)]
++struct VersionJson {
++    version_no: i64,
++    size_bytes: i64,
++    created_at: chrono::DateTime<chrono::Utc>,
++    content_hash: String,
++    is_current: bool,
++}
++
++impl From<VersionItem> for VersionJson {
++    fn from(item: VersionItem) -> Self {
++        Self {
++            version_no: item.version_no,
++            size_bytes: item.size_bytes,
++            created_at: item.created_at,
++            content_hash: item.content_hash,
++            is_current: item.is_current,
++        }
++    }
++}
++
++pub async fn list_versions(
++    State(state): State<Arc<AppState>>,
++    callers: CallerSubjects,
++    Path(id): Path<String>,
++) -> impl IntoResponse {
++    if let Err(err) = state
++        .applications
++        .file_management_service
++        .require_permission(&callers.0, Permission::Read, &id)
++        .await
++    {
++        return AppError::from(err).into_response();
++    }
++    let pool = match pool(&state) {
++        Ok(pool) => pool,
++        Err(err) => return err.into_response(),
++    };
++    match versions::list_versions(&pool, &id).await {
++        Ok(items) if items.iter().any(|item| item.is_current) => {
++            let body: Vec<VersionJson> = items.into_iter().map(VersionJson::from).collect();
++            Json(serde_json::json!({ "items": body })).into_response()
++        }
++        Ok(_) => AppError::not_found("File not found").into_response(),
++        Err(err) => AppError::internal_error(err.to_string()).into_response(),
++    }
++}
++
++pub async fn download_version(
++    State(state): State<Arc<AppState>>,
++    callers: CallerSubjects,
++    Path((id, version_no)): Path<(String, i64)>,
++) -> impl IntoResponse {
++    if let Err(err) = state
++        .applications
++        .file_management_service
++        .require_permission(&callers.0, Permission::Read, &id)
++        .await
++    {
++        return AppError::from(err).into_response();
++    }
++    let pool = match pool(&state) {
++        Ok(pool) => pool,
++        Err(err) => return err.into_response(),
++    };
++    let body = match versions::version_body(&pool, &id, version_no).await {
++        Ok(Some(body)) => body,
++        Ok(None) => return AppError::not_found("File not found").into_response(),
++        Err(err) => return AppError::internal_error(err.to_string()).into_response(),
++    };
++    let stream = match state
++        .core
++        .blob_handler
++        .read_blob_stream(&body.content_hash)
++        .await
++    {
++        Ok(stream) => stream,
++        Err(err) => return AppError::from(err).into_response(),
++    };
++    let disposition =
++        super::file_handler::build_content_disposition(&body.file_name, &body.mime_type, false);
++    axum::response::Response::builder()
++        .status(StatusCode::OK)
++        .header(header::CONTENT_TYPE, body.mime_type)
++        .header(header::CONTENT_LENGTH, body.size_bytes.max(0))
++        .header(header::CONTENT_DISPOSITION, disposition)
++        .body(Body::from_stream(stream))
++        .unwrap()
++        .into_response()
++}
++
++/// Replace the file body. The raw request body is the new content.
++pub async fn put_file_content(
++    State(state): State<Arc<AppState>>,
++    auth_user: AuthUser,
++    Path(id): Path<String>,
++    body: Body,
++) -> impl IntoResponse {
++    if let Err(err) = state
++        .applications
++        .file_management_service
++        .require_permission(&[Subject::User(auth_user.id)], Permission::Update, &id)
++        .await
++    {
++        return AppError::from(err).into_response();
++    }
++    let max_bytes = state.core.config.storage.direct_put_max_bytes;
++    let ingested = match ingest_body_to_cas(
++        body,
++        &state.core.blob_handler,
++        "content",
++        "application/octet-stream",
++        max_bytes,
++    )
++    .await
++    {
++        Ok(blob) => blob,
++        Err(err) => return err.into_response(),
++    };
++    // `update_file_content_by_id_with_perms` consumes the ingested reference.
++    // On a swap failure it releases that reference itself. A failure before
++    // the swap can leave the reference in place. That over-count is the
++    // direction the existing swap already chooses. Releasing here as well
++    // would drop the blob the file still needs when the swap did commit.
++    match state
++        .applications
++        .file_upload_service
++        .update_file_content_by_id_with_perms(auth_user.id, &id, ingested.stored(), None)
++        .await
++    {
++        Ok(dto) => (StatusCode::OK, Json(dto)).into_response(),
++        Err(err) => AppError::from(err).into_response(),
++    }
++}
++
++/// Restore historical content by swapping it in as the new current bytes.
++///
++/// The displaced current content is snapshotted as the next historical
++/// row, because restore goes through the same blob swap as
++/// [`put_file_content`].
++pub async fn restore_version(
++    State(state): State<Arc<AppState>>,
++    auth_user: AuthUser,
++    Path((id, version_no)): Path<(String, i64)>,
++) -> impl IntoResponse {
++    if let Err(err) = state
++        .applications
++        .file_management_service
++        .require_permission(&[Subject::User(auth_user.id)], Permission::Update, &id)
++        .await
++    {
++        return AppError::from(err).into_response();
++    }
++    let pool = match pool(&state) {
++        Ok(pool) => pool,
++        Err(err) => return err.into_response(),
++    };
++    // Only a stored historical row can be restored. The live version number
++    // has no file_versions row, so it is not found here.
++    let stored = match historical_row(&pool, &id, version_no).await {
++        Ok(Some(row)) => row,
++        Ok(None) => return AppError::not_found("File not found").into_response(),
++        Err(err) => return AppError::internal_error(err.to_string()).into_response(),
++    };
++    if let Err(err) = state
++        .core
++        .blob_handler
++        .add_reference(&stored.content_hash)
++        .await
++    {
++        return AppError::from(err).into_response();
++    }
++    let size = match u64::try_from(stored.size_bytes) {
++        Ok(size) => size,
++        Err(_) => return AppError::bad_request("version size is invalid").into_response(),
++    };
++    let blob = StoredBlob {
++        hash: stored.content_hash,
++        size,
++        is_new_blob: false,
++    };
++    match state
++        .applications
++        .file_upload_service
++        .update_file_content_by_id_with_perms(auth_user.id, &id, blob, None)
++        .await
++    {
++        Ok(dto) => (StatusCode::OK, Json(dto)).into_response(),
++        Err(err) => AppError::from(err).into_response(),
++    }
++}
++
++struct HistoricalRef {
++    content_hash: String,
++    size_bytes: i64,
++}
++
++async fn historical_row(
++    pool: &sqlx::PgPool,
++    file_id: &str,
++    version_no: i64,
++) -> Result<Option<HistoricalRef>, sqlx::Error> {
++    let row = sqlx::query_as::<_, (String, i64)>(
++        "SELECT content_hash, size_bytes
++           FROM storage.file_versions
++          WHERE file_id = $1::uuid AND version_no = $2",
++    )
++    .bind(file_id)
++    .bind(version_no)
++    .fetch_optional(pool)
++    .await?;
++    Ok(row.map(|(content_hash, size_bytes)| HistoricalRef {
++        content_hash,
++        size_bytes,
++    }))
++}
+diff --git a/src/interfaces/api/handlers/mod.rs b/src/interfaces/api/handlers/mod.rs
+index c3c53e1..82f8f78 100644
+--- a/src/interfaces/api/handlers/mod.rs
++++ b/src/interfaces/api/handlers/mod.rs
+@@ -20,6 +20,7 @@ pub mod file_handler;
+ pub mod folder_handler;
+ pub mod grant_handler;
+ pub mod i18n_handler;
++pub mod lifecycle_handler;
+ pub mod magic_link_handler;
+ pub mod music_handler;
+ pub mod notifications_handler;
+diff --git a/src/interfaces/api/routes.rs b/src/interfaces/api/routes.rs
+index 978e0a2..2160d90 100644
+--- a/src/interfaces/api/routes.rs
++++ b/src/interfaces/api/routes.rs
+@@ -89,6 +89,9 @@ use crate::interfaces::api::handlers::folder_handler::{
+ use crate::interfaces::api::handlers::i18n_handler::{
+     get_locales, get_translations_by_locale, translate,
+ };
++use crate::interfaces::api::handlers::lifecycle_handler::{
++    download_version, list_versions, put_file_content, restore_version,
++};
+ use crate::interfaces::api::handlers::search_handler::{search_resources, suggest_files};
+ use crate::interfaces::api::handlers::trash_handler;
+ 
+@@ -265,6 +268,10 @@ pub fn create_api_routes(app_state: &Arc<AppState>) -> Router<Arc<AppState>> {
+         .route("/delta/download", post(delta_download_chunks))
+         .route("/{id}/manifest", get(delta_file_manifest))
+         .route("/{id}", get(download_file))
++        .route("/{id}/content", put(put_file_content))
++        .route("/{id}/versions", get(list_versions))
++        .route("/{id}/versions/{version_no}", get(download_version))
++        .route("/{id}/versions/{version_no}/restore", post(restore_version))
+         .route(
+             "/{id}/thumbnail/{size}",
+             get(get_thumbnail).put(upload_thumbnail),
+@@ -871,7 +878,6 @@ pub fn create_api_routes(app_state: &Arc<AppState>) -> Router<Arc<AppState>> {
+         get(crate::interfaces::api::handlers::server_status_handler::get_server_status)
+             .with_state(app_state.clone()),
+     );
+-
+     // Collector for any unknown `/api/*` path. Without this, an
+     // unmatched API URL falls through Axum's matcher to the
+     // ServeDir fallback and is logged under `http::web` — wrong
 diff --git a/src/lib.rs b/src/lib.rs
 index fd77e81..616e0a4 100644
 --- a/src/lib.rs
@@ -81,10 +507,10 @@ index fd77e81..616e0a4 100644
  // the first positional arg matches a known domain (`opaque`, `migrate`).
 diff --git a/src/lifecycle/mod.rs b/src/lifecycle/mod.rs
 new file mode 100644
-index 0000000..e999124
+index 0000000..35f4eec
 --- /dev/null
 +++ b/src/lifecycle/mod.rs
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,49 @@
 +// BAIDUDISK_LIFECYCLE_PATCH
 +//! File lifecycle for this deployment: trash retention, content versions,
 +//! and member operation logs.
@@ -93,6 +519,7 @@ index 0000000..e999124
 +//! deletes rows whose `trashed_at` is older than `now - retention_days`.
 +//! This module does not store a second expiry clock.
 +
++pub mod versions;
 +
 +/// Days a trashed item is kept when `OXICLOUD_TRASH_RETENTION_DAYS` is unset.
 +pub const DEFAULT_TRASH_RETENTION_DAYS: u32 = 90;
@@ -132,4 +559,244 @@ index 0000000..e999124
 +        assert_eq!(trash_retention_days_from_env(Some("0")), 1);
 +        assert_eq!(trash_retention_days_from_env(Some("nope")), 90);
 +    }
++}
+diff --git a/src/lifecycle/versions.rs b/src/lifecycle/versions.rs
+new file mode 100644
+index 0000000..35e677b
+--- /dev/null
++++ b/src/lifecycle/versions.rs
+@@ -0,0 +1,234 @@
++//! Previous contents of a file.
++//!
++//! The live `storage.files` row is the current version. A row here is one
++//! older content, and it holds one blob reference so the swap's decrement
++//! does not free those bytes.
++//!
++//! Restoring a historical version calls the same content-swap path as a
++//! replace. The bytes that were current become a new historical row.
++
++use chrono::{DateTime, Utc};
++use sqlx::PgPool;
++use uuid::Uuid;
++
++/// Historical rows kept for one file. The current file is not one of them.
++pub const MAX_HISTORICAL_VERSIONS: i64 = 99;
++
++#[derive(Debug, Clone)]
++pub struct VersionItem {
++    pub version_no: i64,
++    pub size_bytes: i64,
++    pub created_at: DateTime<Utc>,
++    pub content_hash: String,
++    pub is_current: bool,
++}
++
++/// Record the file's current bytes as a historical version when the new
++/// hash differs. Identical content writes no row. A compare-and-swap that
++/// does not match the stored hash writes no row.
++///
++/// The blob reference for the old hash is incremented here, inside the
++/// caller's transaction, before that transaction updates the file. The
++/// swap then decrements the old hash once. Net, the historical row keeps
++/// the reference the file row released.
++pub async fn snapshot_before_swap(
++    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
++    file_id: &str,
++    new_hash: &str,
++    expected_hash: Option<&str>,
++    caller_id: Uuid,
++) -> Result<(), sqlx::Error> {
++    let current = sqlx::query_as::<_, (String, i64)>(
++        "SELECT blob_hash, size FROM storage.files WHERE id = $1::uuid FOR UPDATE",
++    )
++    .bind(file_id)
++    .fetch_optional(&mut **tx)
++    .await?;
++    let Some((old_hash, old_size)) = current else {
++        return Ok(());
++    };
++    if old_hash == new_hash {
++        return Ok(());
++    }
++    if expected_hash.is_some_and(|expected| expected != old_hash) {
++        return Ok(());
++    }
++
++    let max_no: i64 = sqlx::query_scalar(
++        "SELECT COALESCE(MAX(version_no), 0) FROM storage.file_versions WHERE file_id = $1::uuid",
++    )
++    .bind(file_id)
++    .fetch_one(&mut **tx)
++    .await?;
++    // The snapshotted row's number is the number the old content held.
++    // With no history, that number is 1. Otherwise the live file is max + 1.
++    let version_no = if max_no == 0 { 1 } else { max_no + 1 };
++
++    if !increment_blob_ref(tx, &old_hash).await? {
++        return Err(sqlx::Error::Protocol(format!(
++            "version snapshot found no blob for hash {old_hash}"
++        )));
++    }
++
++    sqlx::query(
++        "INSERT INTO storage.file_versions
++            (file_id, version_no, content_hash, size_bytes, created_by)
++         VALUES ($1::uuid, $2, $3, $4, $5)",
++    )
++    .bind(file_id)
++    .bind(version_no)
++    .bind(old_hash)
++    .bind(old_size)
++    .bind(caller_id)
++    .execute(&mut **tx)
++    .await?;
++    Ok(())
++}
++
++/// Drop historical rows beyond [`MAX_HISTORICAL_VERSIONS`], oldest first.
++/// The delete trigger decrements each dropped blob. This function does not.
++pub async fn prune_file_versions(
++    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
++    file_id: &str,
++) -> Result<(), sqlx::Error> {
++    let keep_from_end = MAX_HISTORICAL_VERSIONS - 1;
++    sqlx::query(
++        "DELETE FROM storage.file_versions AS v
++          WHERE v.file_id = $1::uuid
++            AND v.version_no < (
++                SELECT MAX(version_no) - $2
++                  FROM storage.file_versions
++                 WHERE file_id = $1::uuid
++            )",
++    )
++    .bind(file_id)
++    .bind(keep_from_end)
++    .execute(&mut **tx)
++    .await?;
++    Ok(())
++}
++
++/// Manifest first, then the legacy blob row. Clears `orphaned_at` on the
++/// blob path, matching `BlobHandler::add_reference`.
++async fn increment_blob_ref(
++    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
++    hash: &str,
++) -> Result<bool, sqlx::Error> {
++    let manifests = sqlx::query(
++        "UPDATE storage.chunk_manifests SET ref_count = ref_count + 1 WHERE file_hash = $1",
++    )
++    .bind(hash)
++    .execute(&mut **tx)
++    .await?
++    .rows_affected();
++    if manifests > 0 {
++        return Ok(true);
++    }
++    let blobs = sqlx::query(
++        "UPDATE storage.blobs
++            SET ref_count = ref_count + 1, orphaned_at = NULL
++          WHERE hash = $1",
++    )
++    .bind(hash)
++    .execute(&mut **tx)
++    .await?
++    .rows_affected();
++    Ok(blobs > 0)
++}
++
++pub async fn list_versions(pool: &PgPool, file_id: &str) -> Result<Vec<VersionItem>, sqlx::Error> {
++    let rows = sqlx::query_as::<_, (i64, i64, DateTime<Utc>, String, bool)>(
++        r#"
++        SELECT version_no, size_bytes, created_at, content_hash, FALSE AS is_current
++          FROM storage.file_versions
++         WHERE file_id = $1::uuid
++        UNION ALL
++        SELECT COALESCE(
++                   (SELECT MAX(version_no) FROM storage.file_versions WHERE file_id = f.id),
++                   0
++               ) + 1,
++               f.size,
++               f.content_modified_at,
++               f.blob_hash,
++               TRUE
++          FROM storage.files f
++         WHERE f.id = $1::uuid
++        ORDER BY 1 DESC
++        "#,
++    )
++    .bind(file_id)
++    .fetch_all(pool)
++    .await?;
++    Ok(rows
++        .into_iter()
++        .map(
++            |(version_no, size_bytes, created_at, content_hash, is_current)| VersionItem {
++                version_no,
++                size_bytes,
++                created_at,
++                content_hash,
++                is_current,
++            },
++        )
++        .collect())
++}
++
++#[derive(Debug, Clone)]
++pub struct VersionBody {
++    pub content_hash: String,
++    pub size_bytes: i64,
++    pub file_name: String,
++    pub mime_type: String,
++}
++
++/// Bytes for `version_no`, including the synthetic current number.
++/// `None` when the file or that historical number is missing.
++pub async fn version_body(
++    pool: &PgPool,
++    file_id: &str,
++    version_no: i64,
++) -> Result<Option<VersionBody>, sqlx::Error> {
++    let file = sqlx::query_as::<_, (String, i64, String, String, i64)>(
++        r#"
++        SELECT f.blob_hash,
++               f.size,
++               f.name,
++               f.mime_type,
++               COALESCE(
++                   (SELECT MAX(version_no) FROM storage.file_versions WHERE file_id = f.id),
++                   0
++               ) + 1
++          FROM storage.files f
++         WHERE f.id = $1::uuid
++        "#,
++    )
++    .bind(file_id)
++    .fetch_optional(pool)
++    .await?;
++    let Some((blob_hash, size, name, mime, current_no)) = file else {
++        return Ok(None);
++    };
++    if version_no == current_no {
++        return Ok(Some(VersionBody {
++            content_hash: blob_hash,
++            size_bytes: size,
++            file_name: name,
++            mime_type: mime,
++        }));
++    }
++    let historical = sqlx::query_as::<_, (String, i64)>(
++        "SELECT content_hash, size_bytes
++           FROM storage.file_versions
++          WHERE file_id = $1::uuid AND version_no = $2",
++    )
++    .bind(file_id)
++    .bind(version_no)
++    .fetch_optional(pool)
++    .await?;
++    Ok(historical.map(|(content_hash, size_bytes)| VersionBody {
++        content_hash,
++        size_bytes,
++        file_name: name,
++        mime_type: mime,
++    }))
 +}
