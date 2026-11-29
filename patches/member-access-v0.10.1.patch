@@ -35,12 +35,11 @@ index 33746b6e..0b600fae 100644
  default = []
 diff --git a/migrations/20261129000000_member_levels.sql b/migrations/20261129000000_member_levels.sql
 new file mode 100644
-index 00000000..8d5bb1a3
+index 00000000..468937ca
 --- /dev/null
 +++ b/migrations/20261129000000_member_levels.sql
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,6 @@
 +-- no-transaction
-+-- baidudisk SPEC member levels. Distinct from owner/editor/contributor/commenter/viewer.
 +ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_manage';
 +ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_share_download';
 +ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_view_only';
@@ -92,10 +91,18 @@ index 8324d74a..96522126 100644
      }
  }
 diff --git a/src/application/services/auth_application_service.rs b/src/application/services/auth_application_service.rs
-index 3de6528c..cd132ced 100644
+index 3de6528c..6ba170a9 100644
 --- a/src/application/services/auth_application_service.rs
 +++ b/src/application/services/auth_application_service.rs
-@@ -4981,11 +4981,14 @@ impl AuthApplicationService {
+@@ -4972,7 +4972,6 @@ impl AuthApplicationService {
+         Ok(())
+     }
+ 
+-    /// Update user's storage quota (admin only)
+     pub async fn update_user_quota(
+         &self,
+         caller_id: Uuid,
+@@ -4981,11 +4980,14 @@ impl AuthApplicationService {
      ) -> Result<(), DomainError> {
          self.require_can_modify(caller_id, user_id).await?;
  
@@ -178,27 +185,22 @@ index d46d8bcd..e4a91ad2 100644
  
  /// A drive paired with the display name from its root folder.
 diff --git a/src/domain/services/authorization.rs b/src/domain/services/authorization.rs
-index e1a213d3..59ffc1dc 100644
+index e1a213d3..4805ee62 100644
 --- a/src/domain/services/authorization.rs
 +++ b/src/domain/services/authorization.rs
-@@ -311,6 +311,16 @@ pub enum Role {
+@@ -311,6 +311,11 @@ pub enum Role {
      Contributor,
      Editor,
      Owner,
-+    /// SPEC 可管理. Not [`Role::Owner`].
 +    BdManage,
-+    /// SPEC 可分享下载.
 +    BdShareDownload,
-+    /// SPEC 仅查看. `Read` without byte download; middleware enforces that split.
 +    BdViewOnly,
-+    /// SPEC 仅上传. `Create` without `Read`.
 +    BdUploadOnly,
-+    /// SPEC 编辑. File collaboration without membership changes.
 +    BdEdit,
  }
  
  impl Role {
-@@ -337,6 +347,13 @@ impl Role {
+@@ -337,6 +342,13 @@ impl Role {
                  Permission::Delete,
                  Permission::Manage,
              ],
@@ -212,7 +214,7 @@ index e1a213d3..59ffc1dc 100644
          }
      }
  
-@@ -349,6 +366,11 @@ impl Role {
+@@ -349,6 +361,11 @@ impl Role {
              Role::Contributor => "contributor",
              Role::Editor => "editor",
              Role::Owner => "owner",
@@ -224,7 +226,7 @@ index e1a213d3..59ffc1dc 100644
          }
      }
  
-@@ -362,22 +384,66 @@ impl Role {
+@@ -362,22 +379,66 @@ impl Role {
              "contributor" => Some(Role::Contributor),
              "editor" => Some(Role::Editor),
              "owner" => Some(Role::Owner),
@@ -293,7 +295,7 @@ index e1a213d3..59ffc1dc 100644
  impl fmt::Display for Role {
      fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
          write!(f, "{}", self.as_str())
-@@ -397,13 +463,29 @@ pub fn roles_implying(permission: Permission) -> &'static [Role] {
+@@ -397,13 +458,29 @@ pub fn roles_implying(permission: Permission) -> &'static [Role] {
              Role::Contributor,
              Role::Editor,
              Role::Owner,
@@ -328,7 +330,7 @@ index e1a213d3..59ffc1dc 100644
      }
  }
  
-@@ -596,4 +678,27 @@ mod tests {
+@@ -596,4 +673,27 @@ mod tests {
          }
          assert!(Permission::parse("administrate").is_none());
      }
@@ -357,14 +359,33 @@ index e1a213d3..59ffc1dc 100644
 +    }
  }
 diff --git a/src/infrastructure/repositories/pg/drive_pg_repository.rs b/src/infrastructure/repositories/pg/drive_pg_repository.rs
-index 618430b2..e013df1e 100644
+index 618430b2..8e50506d 100644
 --- a/src/infrastructure/repositories/pg/drive_pg_repository.rs
 +++ b/src/infrastructure/repositories/pg/drive_pg_repository.rs
-@@ -422,6 +422,20 @@ impl DriveRepository for DrivePgRepository {
+@@ -406,23 +406,28 @@ impl DriveRepository for DrivePgRepository {
+         // against it must match what NFC-normalizing clients send.
+         let name = normalize_storage_name(name);
+ 
+-        // Same four-write transaction shape as `create_personal_drive_atomic`
+-        // (see that method for the why-not-CTE explanation). Differences:
+-        //   - `kind='shared'`, `default_for_user=NULL`.
+-        //   - Root folder name is caller-supplied.
+-        //   - Owner grant subject is caller-supplied — either a single
+-        //     User (becomes the sole drive Owner) or a Group (transitive
+-        //     members inherit Owner via subject expansion).
+-        //   - `granted_by` is the OxiCloud admin who provisioned the drive;
+-        //     same value goes onto the folder's `created_by`/`updated_by`
+-        //     for §14 provenance.
+         let mut tx = self
+             .pool
+             .begin()
              .await
              .map_err(|e| Self::map_sqlx_err("create_shared_drive_atomic.begin", e))?;
  
-+        sqlx::query("SELECT pg_advisory_xact_lock(814200)")
+-        // 1. Drive row (root_folder_id NULL — populated in step 3).
++        const GROUP_FOLDER_CAP_LOCK_KEY: i64 = 814200;
++        sqlx::query("SELECT pg_advisory_xact_lock($1)")
++            .bind(GROUP_FOLDER_CAP_LOCK_KEY)
 +            .execute(&mut *tx)
 +            .await
 +            .map_err(|e| Self::map_sqlx_err("create_shared_drive_atomic.lock", e))?;
@@ -378,9 +399,19 @@ index 618430b2..e013df1e 100644
 +            return Err(DriveRepositoryError::GroupFolderCap(existing));
 +        }
 +
-         // 1. Drive row (root_folder_id NULL — populated in step 3).
          let drive_id: Uuid = sqlx::query_scalar(
              r#"
+             INSERT INTO storage.drives
+@@ -436,9 +441,6 @@ impl DriveRepository for DrivePgRepository {
+         .await
+         .map_err(|e| Self::map_sqlx_err("create_shared_drive_atomic.drive", e))?;
+ 
+-        // 2. Root folder. Post-D7: `user_id` omitted — the column is
+-        //    nullable and unused on new rows. `created_by` / `updated_by`
+-        //    bind to `granted_by` (§14 provenance).
+         let folder_id: Uuid = sqlx::query_scalar(
+             r#"
+             INSERT INTO storage.folders
 diff --git a/src/interfaces/api/routes.rs b/src/interfaces/api/routes.rs
 index 978e0a2d..b4daf8bc 100644
 --- a/src/interfaces/api/routes.rs

@@ -1,10 +1,3 @@
-//! Member permission, quota floor, and group-folder cap for baidudisk.
-//!
-//! 1G is 1 GiB: 1024³ = 1_073_741_824 bytes, the same unit OxiCloud stores in
-//! `storage_quota_bytes`.
-
-/// SPEC 可管理, 可分享下载, 仅查看, 仅上传, 编辑.
-/// These are not OxiCloud's Viewer, Contributor, Editor, Commenter, or Owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberLevel {
     Manage,
@@ -113,8 +106,6 @@ pub fn quota_assignment_allowed(bytes: i64) -> bool {
     bytes >= GIBIBYTE
 }
 
-/// `used + additional == quota` is allowed. A larger sum is not.
-/// A non-positive quota is not a member assignment; callers reject it first.
 pub fn upload_fits(used: i64, additional: u64, quota: i64) -> bool {
     if quota <= 0 {
         return false;

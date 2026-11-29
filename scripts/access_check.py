@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Run the member-level, quota, and group-folder checks against the local API.
-
-1 G = 1 GiB = 1_073_741_824 bytes (1024**3), the same unit as storage_quota_bytes.
-Writes docs/evidence/access.json. Does not print passwords, tokens, or file bytes.
-"""
 
 from __future__ import annotations
 

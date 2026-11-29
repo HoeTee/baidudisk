@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Start the foundation stack, then replace the stock OxiCloud process with
-# the patched debug binary. The submodule stays on v0.10.1; the patch is
-# applied in the working tree before this script builds or launches it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
