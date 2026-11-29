@@ -1,9 +1,9 @@
 diff --git a/migrations/20261129000000_file_versions_and_operation_logs.sql b/migrations/20261129000000_file_versions_and_operation_logs.sql
 new file mode 100644
-index 0000000..aac10f3
+index 0000000..ec34f12
 --- /dev/null
 +++ b/migrations/20261129000000_file_versions_and_operation_logs.sql
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,72 @@
 +-- Previous file contents and member operation logs.
 +--
 +-- A historical row holds one extra blob reference so replacing content
@@ -60,6 +60,22 @@ index 0000000..aac10f3
 +
 +COMMENT ON FUNCTION storage.decrement_file_version_blob_ref() IS
 +    'Decrement the blob or manifest ref held by a deleted file_versions row. Manifest-first, matching storage.decrement_blob_ref.';
++
++CREATE TABLE IF NOT EXISTS storage.operation_logs (
++    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
++    actor_id      UUID NOT NULL,
++    action        TEXT NOT NULL CHECK (action IN ('upload', 'download', 'delete')),
++    resource_id   UUID,
++    resource_name TEXT NOT NULL,
++    byte_count    BIGINT,
++    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
++);
++
++CREATE INDEX IF NOT EXISTS idx_operation_logs_actor_created
++    ON storage.operation_logs (actor_id, created_at DESC);
++
++COMMENT ON TABLE storage.operation_logs IS
++    'One row after a member upload, a fully produced download, or a delete. A rejected or aborted operation has no row.';
 diff --git a/src/application/services/trash_service.rs b/src/application/services/trash_service.rs
 index 39dadc8..890ba64 100644
 --- a/src/application/services/trash_service.rs
@@ -191,12 +207,194 @@ index 924c7c7..a30575b 100644
              })
              .await
              {
+diff --git a/src/interfaces/api/handlers/file_handler.rs b/src/interfaces/api/handlers/file_handler.rs
+index ea58911..86a540f 100644
+--- a/src/interfaces/api/handlers/file_handler.rs
++++ b/src/interfaces/api/handlers/file_handler.rs
+@@ -113,6 +113,7 @@ impl FileHandler {
+                     Subject::User(auth_user.id),
+                 )
+                 .await;
++                record_upload(&state, auth_user.id, &file).await;
+                 Self::created_json_response(&file).into_response()
+             }
+             Err(response) => response.into_response(),
+@@ -203,6 +204,7 @@ impl FileHandler {
+                     Subject::User(auth_user.id),
+                 )
+                 .await;
++                record_upload(&state, auth_user.id, &file).await;
+                 Self::created_json_response(&file).into_response()
+             }
+             Err(err) => {
+@@ -1180,8 +1182,10 @@ impl FileHandler {
+         // the DTO in — the old `file_dto.clone()` deep-copied all 7 owned
+         // Strings on every download, purely to read mime/size afterwards
+         // (benches/ROUND11.md §1).
++        let dto_name = file_dto.name.clone();
+         let dto_mime = file_dto.mime_type.clone();
+         let dto_size = file_dto.size;
++        let download_actor = authorized_as.user_id();
+         match retrieval
+             .get_file_optimized_preloaded(&id, file_dto, accept_webp, prefer_original)
+             .await
+@@ -1192,22 +1196,51 @@ impl FileHandler {
+                     mime_type,
+                     cache,
+                     ..
+-                } => Self::build_cached_response(data, &mime_type, &disposition, &etag, cache)
+-                    .into_response(),
+-                OptimizedFileContent::Stream(pinned_stream) => Response::builder()
+-                    .status(StatusCode::OK)
+-                    .header(header::CONTENT_TYPE, &*dto_mime)
+-                    .header(header::CONTENT_DISPOSITION, &disposition)
+-                    .header(header::CONTENT_LENGTH, dto_size)
+-                    .header(header::ETAG, &etag)
+-                    .header(
+-                        header::CACHE_CONTROL,
+-                        "private, max-age=3600, must-revalidate",
++                } => {
++                    let completion = super::lifecycle_handler::download_completion(
++                        &state,
++                        download_actor,
++                        &id,
++                        &dto_name,
++                        data.len() as u64,
++                    );
++                    Self::build_cached_response(
++                        data,
++                        &mime_type,
++                        &disposition,
++                        &etag,
++                        cache,
++                        completion,
+                     )
+-                    .header(header::ACCEPT_RANGES, "bytes")
+-                    .body(Body::from_stream(pinned_stream))
+-                    .unwrap()
+-                    .into_response(),
++                    .into_response()
++                }
++                OptimizedFileContent::Stream(pinned_stream) => {
++                    let completion = super::lifecycle_handler::download_completion(
++                        &state,
++                        download_actor,
++                        &id,
++                        &dto_name,
++                        dto_size,
++                    );
++                    Response::builder()
++                        .status(StatusCode::OK)
++                        .header(header::CONTENT_TYPE, &*dto_mime)
++                        .header(header::CONTENT_DISPOSITION, &disposition)
++                        .header(header::CONTENT_LENGTH, dto_size)
++                        .header(header::ETAG, &etag)
++                        .header(
++                            header::CACHE_CONTROL,
++                            "private, max-age=3600, must-revalidate",
++                        )
++                        .header(header::ACCEPT_RANGES, "bytes")
++                        .body(crate::lifecycle::logs::logged_stream_body(
++                            pinned_stream,
++                            dto_size,
++                            completion,
++                        ))
++                        .unwrap()
++                        .into_response()
++                }
+             },
+             Err(err) => AppError::from(err).into_response(),
+         }
+@@ -1425,6 +1458,7 @@ impl FileHandler {
+             Subject::User(auth_user.id),
+         )
+         .await;
++        record_upload(&state, auth_user.id, &file).await;
+         Self::created_json_response(&file).into_response()
+     }
+ 
+@@ -1533,6 +1567,13 @@ impl FileHandler {
+         let mgmt = &state.applications.file_management_service;
+ 
+         // Auth required: trash-first with dedup cleanup + ownership verification
++        let meta = match state.db_pool.as_ref() {
++            Some(pool) => crate::lifecycle::logs::file_meta(pool, &id)
++                .await
++                .ok()
++                .flatten(),
++            None => None,
++        };
+         let result = mgmt
+             .delete_and_cleanup_with_perms(&id, auth_user.id)
+             .await
+@@ -1545,7 +1586,20 @@ impl FileHandler {
+             });
+ 
+         match result {
+-            Ok(_) => StatusCode::NO_CONTENT.into_response(),
++            Ok(_) => {
++                if let Some(meta) = meta {
++                    super::lifecycle_handler::record_after(
++                        &state,
++                        auth_user.id,
++                        crate::lifecycle::logs::OperationAction::Delete,
++                        Some(meta.id),
++                        &meta.name,
++                        Some(meta.size),
++                    )
++                    .await;
++                }
++                StatusCode::NO_CONTENT.into_response()
++            }
+             Err(err) => AppError::from(err).into_response(),
+         }
+     }
+@@ -1678,6 +1732,7 @@ impl FileHandler {
+         disposition: &str,
+         etag: &str,
+         cache: CacheOutcome,
++        completion: Option<crate::lifecycle::logs::DownloadCompletion>,
+     ) -> Response<Body> {
+         Response::builder()
+             .status(StatusCode::OK)
+@@ -1698,11 +1753,30 @@ impl FileHandler {
+             // responses omit it (TIER 2 bypasses the content cache,
+             // so there is no honest value to report).
+             .header("X-Oxicloud-Cache", cache.as_header())
+-            .body(Body::from(content))
++            .body(crate::lifecycle::logs::logged_bytes_body(
++                content, completion,
++            ))
+             .unwrap()
+     }
+ }
+ 
++async fn record_upload(
++    state: &AppState,
++    actor_id: uuid::Uuid,
++    file: &crate::application::dtos::file_dto::FileDto,
++) {
++    let resource_id = uuid::Uuid::parse_str(&file.id).ok();
++    super::lifecycle_handler::record_after(
++        state,
++        actor_id,
++        crate::lifecycle::logs::OperationAction::Upload,
++        resource_id,
++        &file.name,
++        i64::try_from(file.size).ok(),
++    )
++    .await;
++}
++
+ /// Payload for moving a file
+ #[derive(Debug, Deserialize, ToSchema)]
+ pub struct MoveFilePayload {
 diff --git a/src/interfaces/api/handlers/lifecycle_handler.rs b/src/interfaces/api/handlers/lifecycle_handler.rs
 new file mode 100644
-index 0000000..825995a
+index 0000000..355df10
 --- /dev/null
 +++ b/src/interfaces/api/handlers/lifecycle_handler.rs
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,356 @@
 +//! HTTP surface for content versions and member operation logs.
 +//!
 +//! `PUT /api/files/{id}/content` replaces bytes through
@@ -211,18 +409,21 @@ index 0000000..825995a
 +
 +use axum::Json;
 +use axum::body::Body;
-+use axum::extract::{Path, State};
++use axum::extract::{Path, Query, State};
 +use axum::http::{StatusCode, header};
 +use axum::response::IntoResponse;
++use serde::Deserialize;
 +use serde::Serialize;
 +use uuid::Uuid;
 +
 +use crate::application::ports::file_ports::{FileManagementUseCase, StoredBlob};
 +use crate::common::di::AppState;
++use crate::domain::entities::user::UserRole;
 +use crate::domain::services::authorization::{Permission, Subject};
 +use crate::interfaces::errors::AppError;
 +use crate::interfaces::middleware::auth::{AuthUser, CallerSubjects};
 +use crate::interfaces::upload_ingest::ingest_body_to_cas;
++use crate::lifecycle::logs::{self, OperationAction, ScopeReject};
 +use crate::lifecycle::versions::{self, VersionItem};
 +
 +fn pool(state: &AppState) -> Result<Arc<sqlx::PgPool>, AppError> {
@@ -448,6 +649,108 @@ index 0000000..825995a
 +        size_bytes,
 +    }))
 +}
++
++#[derive(Deserialize)]
++pub struct OperationsQuery {
++    pub actor_id: Option<Uuid>,
++}
++
++#[derive(Serialize)]
++struct OperationJson {
++    id: Uuid,
++    actor_id: Uuid,
++    action: String,
++    resource_id: Option<Uuid>,
++    resource_name: String,
++    byte_count: Option<i64>,
++    created_at: chrono::DateTime<chrono::Utc>,
++}
++
++pub async fn list_operations(
++    State(state): State<Arc<AppState>>,
++    auth_user: AuthUser,
++    Query(query): Query<OperationsQuery>,
++) -> impl IntoResponse {
++    let is_admin = UserRole::str_at_least(auth_user.role.as_str(), UserRole::Admin);
++    let scope = match logs::scope_for(auth_user.id, is_admin, query.actor_id) {
++        Ok(scope) => scope,
++        Err(ScopeReject::Forbidden) => {
++            return AppError::forbidden("cannot list another user's operations").into_response();
++        }
++    };
++    let pool = match pool(&state) {
++        Ok(pool) => pool,
++        Err(err) => return err.into_response(),
++    };
++    match logs::list(&pool, &scope, 500).await {
++        Ok(rows) => {
++            let items: Vec<OperationJson> = rows
++                .into_iter()
++                .map(|row| OperationJson {
++                    id: row.id,
++                    actor_id: row.actor_id,
++                    action: row.action,
++                    resource_id: row.resource_id,
++                    resource_name: row.resource_name,
++                    byte_count: row.byte_count,
++                    created_at: row.created_at,
++                })
++                .collect();
++            Json(serde_json::json!({ "items": items })).into_response()
++        }
++        Err(err) => AppError::internal_error(err.to_string()).into_response(),
++    }
++}
++
++/// Insert one upload or delete row. Failures are logged and do not change
++/// the status the caller already earned. The acceptance check reads the
++/// table after a successful response, so the insert is awaited.
++pub async fn record_after(
++    state: &AppState,
++    actor_id: Uuid,
++    action: OperationAction,
++    resource_id: Option<Uuid>,
++    resource_name: &str,
++    byte_count: Option<i64>,
++) {
++    let Some(pool) = state.db_pool.as_ref() else {
++        return;
++    };
++    if let Err(err) = logs::record(
++        pool,
++        actor_id,
++        action,
++        resource_id,
++        resource_name,
++        byte_count,
++    )
++    .await
++    {
++        tracing::error!(%err, %actor_id, action = action.as_str(), "operation log insert failed");
++    }
++}
++
++pub fn download_completion(
++    state: &AppState,
++    actor_id: Option<Uuid>,
++    resource_id: &str,
++    resource_name: &str,
++    byte_count: u64,
++) -> Option<logs::DownloadCompletion> {
++    let (Some(pool), Some(actor_id)) = (state.db_pool.clone(), actor_id) else {
++        return None;
++    };
++    let Ok(resource_id) = Uuid::parse_str(resource_id) else {
++        return None;
++    };
++    Some(logs::DownloadCompletion {
++        pool,
++        actor_id,
++        resource_id,
++        resource_name: resource_name.to_string(),
++        byte_count: i64::try_from(byte_count).unwrap_or(i64::MAX),
++    })
++}
 diff --git a/src/interfaces/api/handlers/mod.rs b/src/interfaces/api/handlers/mod.rs
 index c3c53e1..82f8f78 100644
 --- a/src/interfaces/api/handlers/mod.rs
@@ -460,8 +763,43 @@ index c3c53e1..82f8f78 100644
  pub mod magic_link_handler;
  pub mod music_handler;
  pub mod notifications_handler;
+diff --git a/src/interfaces/api/handlers/trash_handler.rs b/src/interfaces/api/handlers/trash_handler.rs
+index fc1e4e5..e6c4b70 100644
+--- a/src/interfaces/api/handlers/trash_handler.rs
++++ b/src/interfaces/api/handlers/trash_handler.rs
+@@ -276,12 +276,30 @@ pub async fn delete_permanently(
+             return AppError::not_implemented("Trash feature is not enabled").into_response();
+         }
+     };
++    let meta = match state.db_pool.as_ref() {
++        Some(pool) => crate::lifecycle::logs::file_meta(pool, &trash_id)
++            .await
++            .ok()
++            .flatten(),
++        None => None,
++    };
+     let result = trash_service
+         .delete_permanently(&trash_id, auth_user.id)
+         .await;
+ 
+     match result {
+         Ok(_) => {
++            if let Some(meta) = meta {
++                super::lifecycle_handler::record_after(
++                    &state,
++                    auth_user.id,
++                    crate::lifecycle::logs::OperationAction::Delete,
++                    Some(meta.id),
++                    &meta.name,
++                    Some(meta.size),
++                )
++                .await;
++            }
+             debug!("Item permanently deleted");
+             (
+                 StatusCode::OK,
 diff --git a/src/interfaces/api/routes.rs b/src/interfaces/api/routes.rs
-index 978e0a2..2160d90 100644
+index 978e0a2..2bc78a5 100644
 --- a/src/interfaces/api/routes.rs
 +++ b/src/interfaces/api/routes.rs
 @@ -89,6 +89,9 @@ use crate::interfaces::api::handlers::folder_handler::{
@@ -469,7 +807,7 @@ index 978e0a2..2160d90 100644
      get_locales, get_translations_by_locale, translate,
  };
 +use crate::interfaces::api::handlers::lifecycle_handler::{
-+    download_version, list_versions, put_file_content, restore_version,
++    download_version, list_operations, list_versions, put_file_content, restore_version,
 +};
  use crate::interfaces::api::handlers::search_handler::{search_resources, suggest_files};
  use crate::interfaces::api::handlers::trash_handler;
@@ -485,14 +823,17 @@ index 978e0a2..2160d90 100644
          .route(
              "/{id}/thumbnail/{size}",
              get(get_thumbnail).put(upload_thumbnail),
-@@ -871,7 +878,6 @@ pub fn create_api_routes(app_state: &Arc<AppState>) -> Router<Arc<AppState>> {
+@@ -871,6 +878,10 @@ pub fn create_api_routes(app_state: &Arc<AppState>) -> Router<Arc<AppState>> {
          get(crate::interfaces::api::handlers::server_status_handler::get_server_status)
              .with_state(app_state.clone()),
      );
--
++    router = router.route(
++        "/operations",
++        get(list_operations).with_state(app_state.clone()),
++    );
+ 
      // Collector for any unknown `/api/*` path. Without this, an
      // unmatched API URL falls through Axum's matcher to the
-     // ServeDir fallback and is logged under `http::web` — wrong
 diff --git a/src/lib.rs b/src/lib.rs
 index fd77e81..616e0a4 100644
 --- a/src/lib.rs
@@ -505,12 +846,299 @@ index fd77e81..616e0a4 100644
  
  // Operator-tools subcommand tree, dispatched from `src/main.rs` when
  // the first positional arg matches a known domain (`opaque`, `migrate`).
+diff --git a/src/lifecycle/logs.rs b/src/lifecycle/logs.rs
+new file mode 100644
+index 0000000..f27223b
+--- /dev/null
++++ b/src/lifecycle/logs.rs
+@@ -0,0 +1,281 @@
++//! Member operation log. A row is inserted only after the operation finishes.
++//!
++//! Upload: after the upload response is a success.
++//! Delete: after the file moves to trash, or after one explicit permanent
++//! delete. One click, one row.
++//! Download: after the response body stream is fully produced. Auth failure,
++//! a handler that returns before the body, and a stream dropped early write
++//! nothing.
++
++use std::pin::Pin;
++use std::task::{Context, Poll};
++
++use bytes::Bytes;
++use futures::Stream;
++use sqlx::PgPool;
++use uuid::Uuid;
++
++#[derive(Debug, Clone, Copy)]
++pub enum OperationAction {
++    Upload,
++    Download,
++    Delete,
++}
++
++impl OperationAction {
++    pub fn as_str(self) -> &'static str {
++        match self {
++            Self::Upload => "upload",
++            Self::Download => "download",
++            Self::Delete => "delete",
++        }
++    }
++}
++
++#[derive(Debug, Clone)]
++pub struct OperationRow {
++    pub id: Uuid,
++    pub actor_id: Uuid,
++    pub action: String,
++    pub resource_id: Option<Uuid>,
++    pub resource_name: String,
++    pub byte_count: Option<i64>,
++    pub created_at: chrono::DateTime<chrono::Utc>,
++}
++
++pub async fn record(
++    pool: &PgPool,
++    actor_id: Uuid,
++    action: OperationAction,
++    resource_id: Option<Uuid>,
++    resource_name: &str,
++    byte_count: Option<i64>,
++) -> Result<(), sqlx::Error> {
++    sqlx::query(
++        "INSERT INTO storage.operation_logs
++            (actor_id, action, resource_id, resource_name, byte_count)
++         VALUES ($1, $2, $3, $4, $5)",
++    )
++    .bind(actor_id)
++    .bind(action.as_str())
++    .bind(resource_id)
++    .bind(resource_name)
++    .bind(byte_count)
++    .execute(pool)
++    .await?;
++    Ok(())
++}
++
++/// Who a caller is allowed to read.
++///
++/// A normal user reads only their own rows. Passing another user's id is
++/// forbidden. An admin reads every row, and may filter by `actor_id`.
++pub enum LogScope {
++    Actor(Uuid),
++    All,
++}
++
++pub enum ScopeReject {
++    Forbidden,
++}
++
++pub fn scope_for(
++    caller: Uuid,
++    is_admin: bool,
++    requested: Option<Uuid>,
++) -> Result<LogScope, ScopeReject> {
++    match requested {
++        Some(actor) if actor != caller && !is_admin => Err(ScopeReject::Forbidden),
++        Some(actor) => Ok(LogScope::Actor(actor)),
++        None if is_admin => Ok(LogScope::All),
++        None => Ok(LogScope::Actor(caller)),
++    }
++}
++
++pub async fn list(
++    pool: &PgPool,
++    scope: &LogScope,
++    limit: i64,
++) -> Result<Vec<OperationRow>, sqlx::Error> {
++    let actor = match scope {
++        LogScope::Actor(id) => Some(*id),
++        LogScope::All => None,
++    };
++    let rows = sqlx::query_as::<
++        _,
++        (
++            Uuid,
++            Uuid,
++            String,
++            Option<Uuid>,
++            String,
++            Option<i64>,
++            chrono::DateTime<chrono::Utc>,
++        ),
++    >(
++        r#"
++        SELECT id, actor_id, action, resource_id, resource_name, byte_count, created_at
++          FROM storage.operation_logs
++         WHERE $1::uuid IS NULL OR actor_id = $1
++         ORDER BY created_at DESC, id DESC
++         LIMIT $2
++        "#,
++    )
++    .bind(actor)
++    .bind(limit)
++    .fetch_all(pool)
++    .await?;
++    Ok(rows
++        .into_iter()
++        .map(
++            |(id, actor_id, action, resource_id, resource_name, byte_count, created_at)| {
++                OperationRow {
++                    id,
++                    actor_id,
++                    action,
++                    resource_id,
++                    resource_name,
++                    byte_count,
++                    created_at,
++                }
++            },
++        )
++        .collect())
++}
++
++#[derive(Debug, Clone)]
++pub struct FileLogMeta {
++    pub id: Uuid,
++    pub name: String,
++    pub size: i64,
++}
++
++pub async fn file_meta(pool: &PgPool, file_id: &str) -> Result<Option<FileLogMeta>, sqlx::Error> {
++    let row = sqlx::query_as::<_, (Uuid, String, i64)>(
++        "SELECT id, name, size FROM storage.files WHERE id = $1::uuid",
++    )
++    .bind(file_id)
++    .fetch_optional(pool)
++    .await?;
++    Ok(row.map(|(id, name, size)| FileLogMeta { id, name, size }))
++}
++
++/// What to write if the body stream is fully produced.
++pub struct DownloadCompletion {
++    pub pool: std::sync::Arc<PgPool>,
++    pub actor_id: Uuid,
++    pub resource_id: Uuid,
++    pub resource_name: String,
++    pub byte_count: i64,
++}
++
++/// Body that records a download only after every expected byte has been
++/// produced and the stream did not fail. Dropping the body early writes
++/// nothing.
++pub struct EofLog<S> {
++    inner: S,
++    yielded: u64,
++    expected: u64,
++    failed: bool,
++    logged: bool,
++    polled: bool,
++    completion: Option<DownloadCompletion>,
++}
++
++impl<S> EofLog<S> {
++    fn spawn_if_complete(&mut self) {
++        if self.failed || self.logged || !self.polled || self.yielded < self.expected {
++            return;
++        }
++        self.logged = true;
++        let Some(completion) = self.completion.take() else {
++            return;
++        };
++        let byte_count = i64::try_from(self.yielded).unwrap_or(completion.byte_count);
++        tokio::spawn(async move {
++            if let Err(err) = record(
++                &completion.pool,
++                completion.actor_id,
++                OperationAction::Download,
++                Some(completion.resource_id),
++                &completion.resource_name,
++                Some(byte_count),
++            )
++            .await
++            {
++                tracing::error!(%err, "download operation log insert failed");
++            }
++        });
++    }
++}
++
++impl<S> Drop for EofLog<S> {
++    fn drop(&mut self) {
++        self.spawn_if_complete();
++    }
++}
++
++impl<S> Stream for EofLog<S>
++where
++    S: Stream<Item = Result<Bytes, std::io::Error>> + Unpin,
++{
++    type Item = Result<Bytes, std::io::Error>;
++
++    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
++        let this = self.get_mut();
++        this.polled = true;
++        match Pin::new(&mut this.inner).poll_next(cx) {
++            Poll::Ready(Some(Ok(chunk))) => {
++                this.yielded = this.yielded.saturating_add(chunk.len() as u64);
++                Poll::Ready(Some(Ok(chunk)))
++            }
++            Poll::Ready(Some(Err(err))) => {
++                this.failed = true;
++                Poll::Ready(Some(Err(err)))
++            }
++            Poll::Ready(None) => {
++                this.spawn_if_complete();
++                Poll::Ready(None)
++            }
++            Poll::Pending => Poll::Pending,
++        }
++    }
++}
++
++pub fn logged_bytes_body(data: Bytes, completion: Option<DownloadCompletion>) -> axum::body::Body {
++    let expected = data.len() as u64;
++    match completion {
++        None => axum::body::Body::from(data),
++        Some(completion) => axum::body::Body::from_stream(EofLog {
++            inner: futures::stream::iter(std::iter::once(Ok(data))),
++            yielded: 0,
++            expected,
++            failed: false,
++            logged: false,
++            polled: false,
++            completion: Some(completion),
++        }),
++    }
++}
++
++pub fn logged_stream_body<S>(
++    inner: S,
++    expected: u64,
++    completion: Option<DownloadCompletion>,
++) -> axum::body::Body
++where
++    S: Stream<Item = Result<Bytes, std::io::Error>> + Send + Unpin + 'static,
++{
++    match completion {
++        None => axum::body::Body::from_stream(inner),
++        Some(completion) => axum::body::Body::from_stream(EofLog {
++            inner,
++            yielded: 0,
++            expected,
++            failed: false,
++            logged: false,
++            polled: false,
++            completion: Some(completion),
++        }),
++    }
++}
 diff --git a/src/lifecycle/mod.rs b/src/lifecycle/mod.rs
 new file mode 100644
-index 0000000..35f4eec
+index 0000000..cf09261
 --- /dev/null
 +++ b/src/lifecycle/mod.rs
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,50 @@
 +// BAIDUDISK_LIFECYCLE_PATCH
 +//! File lifecycle for this deployment: trash retention, content versions,
 +//! and member operation logs.
@@ -519,6 +1147,7 @@ index 0000000..35f4eec
 +//! deletes rows whose `trashed_at` is older than `now - retention_days`.
 +//! This module does not store a second expiry clock.
 +
++pub mod logs;
 +pub mod versions;
 +
 +/// Days a trashed item is kept when `OXICLOUD_TRASH_RETENTION_DAYS` is unset.
