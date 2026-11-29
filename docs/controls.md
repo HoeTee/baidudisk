@@ -117,6 +117,6 @@ python3 scripts/controls_check.py
 
 脚本只读 `.foundation/local.env`，自己不保存口令。结果写到 `docs/evidence/controls.json`。状态只有 `pass`、`fail`、`not_run`、`insufficient`。
 
-`https_local` 是用开发证书访问 `127.0.0.1:8443` 的结果，并核对 `/api/config` 的版本是 `0.10.1`。这只证明本机 TLS，不是公网证明。`https_public` 另记。本机没有 `cloudflared` 时，它是 `not_run`。
+`https_local` 用开发证书访问 `127.0.0.1:8443`，并核对 `/api/config` 的版本是 `0.10.1`。这只证明本机 TLS。`https_public` 另记。有 `cloudflared` 时，临时隧道指向 `http://127.0.0.1:8086`，再从公网 HTTPS 读取 `/api/config`。主机名不写入证据。没有 `cloudflared` 时，这一项是 `not_run`。
 
-`aes256` 单独记录。先记下开启前的 `mc encrypt info`，再尝试给桶 `baidudisk-test` 打开 SSE-S3。如果服务端因为没有 KMS 而拒绝，检查脚本会在 `.foundation/` 写一把本地密钥并重启 MinIO，然后再试一次。这把密钥不进仓库。开启前已经上传的对象不记成已加密。开启之后新上传的文件要能经 API 取回原文，并在对象信息里看到算法名。服务端仍然拒绝时，这一项记 `fail` 或 `insufficient`，并写上原因。
+`aes256` 单独记录。先记下当时的 `mc encrypt info`，再尝试给桶 `baidudisk-test` 打开 SSE-S3。第一次检查时，开启前的结果是没有找到服务端加密配置。MinIO 因为没有 KMS 拒绝了 SSE-S3。检查脚本在 `.foundation/` 写一把本机密钥并重启 MinIO，然后再打开。这把密钥不进仓库。新对象的 `mc stat` 带 `X-Amz-Server-Side-Encryption: AES256`，经 API 取回的正文与上传一致。对象元数据里还有 MinIO 的 SSE-S3 密封密钥字段。开启前已经上传的对象不记成已加密。服务端仍然拒绝时，这一项记 `fail` 或 `insufficient`，并写上原因。桶一旦打开，之后的复跑在开始时就会看到 sse-s3 已经启用。

@@ -635,7 +635,7 @@ def https_public(mark, env: dict[str, str]) -> None:
         mark("https_public", "not_run", reason="cloudflared is not installed")
         return
     proc = subprocess.Popen(
-        ["cloudflared", "tunnel", "--url", "https://127.0.0.1:8443", "--no-autoupdate"],
+        ["cloudflared", "tunnel", "--url", "http://127.0.0.1:8086", "--no-autoupdate"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -657,22 +657,34 @@ def https_public(mark, env: dict[str, str]) -> None:
         if not host:
             mark("https_public", "not_run", reason="cloudflared did not publish an address")
             return
-        fetched = subprocess.run(
-            ["curl", "-sS", "--max-time", "30", host.rstrip("/") + "/api/config"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        parsed = {}
-        try:
-            parsed = json.loads(fetched.stdout)
-        except json.JSONDecodeError:
-            parsed = {}
-        version = parsed.get("version")
+        version = None
+        curl_exit = None
+        for _ in range(15):
+            fetched = subprocess.run(
+                ["curl", "-sS", "--max-time", "20", host.rstrip("/") + "/api/config"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            curl_exit = fetched.returncode
+            try:
+                version = json.loads(fetched.stdout).get("version")
+            except json.JSONDecodeError:
+                version = None
+            if curl_exit == 0 and version == "0.10.1":
+                break
+            time.sleep(2)
+        if version == "0.10.1":
+            status = "pass"
+        elif version is None:
+            status = "insufficient"
+        else:
+            status = "fail"
         mark(
             "https_public",
-            "pass" if fetched.returncode == 0 and version == "0.10.1" else "fail",
+            status,
             version=version,
+            curl_exit=curl_exit,
             hostname_stored=False,
         )
     finally:

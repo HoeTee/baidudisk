@@ -6,7 +6,7 @@
   "default_text_download": {
     "status": "pass",
     "http": 200,
-    "sha256": "69be2fc059babb3df325c030fa02ef03437e22ad90405057c93ed634542619d9",
+    "sha256": "ed6964a5a6f862d3df24a30a63e05a1324e4c53518ec0365fdc8bf4a757cea4f",
     "matches_upload": true
   },
   "default_png_download": {
@@ -85,16 +85,18 @@
     "scope": "loopback"
   },
   "https_public": {
-    "status": "not_run",
-    "reason": "cloudflared is not installed"
+    "status": "pass",
+    "version": "0.10.1",
+    "curl_exit": 0,
+    "hostname_stored": false
   },
   "aes256": {
     "status": "pass",
     "before": [
-      "mc: <ERROR> Unable to get encryption info. The server side encryption configuration was not found."
+      "Auto encryption 'sse-s3' is enabled"
     ],
     "after": [
-      "{\"status\":\"success\",\"name\":\"955d75a567cd32266f80e9eba4e436627db6405c9ed8504cd3ef0592811057d7.blob\",\"lastModified\":\"2026-11-29T09:01:12Z\",\"size\":51,\"etag\":\"d10d6fb5fa3290f4f4d0e07e3f548a80\",\"type\":\"file\",\"metadata\":{\"Content-Type\":\"application/octet-stream\",\"X-Amz-Server-Side-Encryption\":\"AES256\"},\"checksum\":{\"CRC32\":\"0UOCEA==\"}}"
+      "{\"status\":\"success\",\"name\":\"0c146333f2afd5952249c043083c712e751a5694f5ca0efe9028e28f1ee6ee3f.blob\",\"lastModified\":\"2026-11-29T09:06:56Z\",\"size\":51,\"etag\":\"ce13435776226302962ca8257e28c60c\",\"type\":\"file\",\"metadata\":{\"Content-Type\":\"application/octet-stream\",\"X-Amz-Server-Side-Encryption\":\"AES256\"},\"checksum\":{\"CRC32\":\"UmGGAQ==\"}}"
     ],
     "plaintext_matches": true,
     "objects_uploaded_before_switch": "not_claimed_encrypted"
