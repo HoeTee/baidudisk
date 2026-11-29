@@ -5,3 +5,5 @@ edition = "2021"
 publish = false
 
 [dependencies]
+chrono = { version = "0.4.38", default-features = false, features = ["clock", "std"] }
+image = { version = "=0.24.9", default-features = false, features = ["png", "jpeg", "gif"] }
