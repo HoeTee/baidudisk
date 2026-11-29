@@ -17,14 +17,16 @@
     "concurrency": 1,
     "hostname_recorded": false,
     "stack": "PostgreSQL 16, pinned MinIO, OxiCloud v0.10.1 binary, unzip sidecar on 127.0.0.1:8090",
-    "upload_note": "The stock OxiCloud binary defaults to a 10 GiB upload cap and a 10 GiB user quota. This run raised those two local, uncommitted settings to 32 GiB and used chunked upload. Direct multipart upload stays capped at 10 GiB inside the v0.10.1 binary. scripts/foundation-up.sh was not changed."
+    "upload_note": "OxiCloud v0.10.1 stock defaults remain a 10 GiB upload cap (10737418240 bytes) and a 10 GiB user quota. Those defaults cannot store a 16 GiB archive. This run raised the two settings only in an uncommitted local env file to 32 GiB and used chunked upload. Direct multipart upload stays capped at 10 GiB inside the v0.10.1 binary. scripts/foundation-up.sh was not changed. Raising the local cap is not a pass of the stock limits.",
+    "size_judgment": "A 16 GiB run that only lists the archive and extracts a 1-byte member from a stored-zero payload is 证据不足 for SPEC §3.3. The same applies when that archive also has 5000 files. File-count 5000/5001 on small archives stays a separate 通过 and is not extrapolated to the size boundary."
   },
   "fast_suite": {
     "command": "cargo test --manifest-path services/unzip/Cargo.toml -- --test-threads=8",
     "lib_tests": 1,
     "behavior_tests": 10,
     "size_boundary_non_ignored": 3,
-    "result": "通过"
+    "result": "通过",
+    "result_scope": "The fast suite does not run the ignored 16 GiB cases. This 通过 is not a size-boundary or combined-boundary pass."
   },
   "items": [
     {
@@ -44,19 +46,21 @@
     {
       "id": "zip_size_16gib_engine",
       "what": "Local ZIP64 of exactly 16 GiB, file count 2",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "file_count": 2,
       "bytes_read_while_listing": 2368,
       "write_ms": 8843,
       "list_ms": 22,
       "concurrency": 1,
+      "measured": "Logical length 17179869184. Listing read 2368 bytes. Extracted the 1-byte member t0000, bytes x. The large member was stored zeros and was not extracted.",
+      "missing": "Did not read or extract the 16 GiB member. Payload is stored zeros, so this is not a compressed or high-entropy 16 GiB archive. Insufficient for SPEC §3.3.",
       "how": "Ignored test zip_size_boundary_16gib. Extracted the 1-byte member, not the large member."
     },
     {
       "id": "rar_size_16gib_engine",
       "what": "Local stored RAR of exactly 16 GiB, file count 2",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "bytes_under_ceiling": 0,
       "file_count": 2,
@@ -64,24 +68,28 @@
       "write_ms": 88588,
       "list_ms": 0,
       "concurrency": 1,
+      "measured": "Logical length 17179869184, 0 bytes under the ceiling. Listing read 16408 bytes. The large member is a stored zero payload and was not the extracted member.",
+      "missing": "Did not read or extract the 16 GiB member. Stored zeros are not a compressed or high-entropy payload. Insufficient for SPEC §3.3.",
       "how": "Ignored test rar_size_boundary_16gib."
     },
     {
       "id": "zip_count_and_size_engine",
       "what": "Local ZIP64 with 5000 files and length exactly 16 GiB",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "file_count": 5000,
       "bytes_read_while_listing": 547150,
       "write_ms": 8550,
       "list_ms": 18,
       "concurrency": 1,
+      "measured": "One archive with file_count 5000 and length 17179869184. Listing read 547150 bytes. A 1-byte member was extracted. The bulk member is stored zeros.",
+      "missing": "Did not extract the large member. The 5000-file pass on a small archive is a different item and is not this result. Insufficient for the combined SPEC §3.3 boundary.",
       "how": "Ignored test zip_count_and_size_boundary_together. Not inferred from the separate runs."
     },
     {
       "id": "rar_count_and_size_engine",
       "what": "Local stored RAR with 5000 files and length exactly 16 GiB",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "bytes_under_ceiling": 0,
       "file_count": 5000,
@@ -89,6 +97,8 @@
       "write_ms": 84851,
       "list_ms": 24,
       "concurrency": 1,
+      "measured": "One archive with file_count 5000 and length 17179869184, 0 bytes under the ceiling. Listing read 196632 bytes. The bulk member is stored zeros and was not extracted.",
+      "missing": "Did not extract the large member. Not inferred from the small-archive 5000-file pass. Insufficient for the combined SPEC §3.3 boundary.",
       "how": "Ignored test rar_count_and_size_boundary_together."
     },
     {
@@ -112,7 +122,7 @@
     {
       "id": "product_zip_size_16gib",
       "what": "ZIP of exactly 16 GiB stored in OxiCloud, then listed and a 1-byte member extracted",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "file_count": 2,
       "list_seconds": 0.019,
@@ -120,12 +130,14 @@
       "entry_bytes": "x",
       "extract_http": 201,
       "concurrency": 1,
+      "measured": "After raising the local uncommitted upload cap and quota from the stock 10 GiB to 32 GiB, chunked upload reported size 17179869184. List HTTP 200 in 0.019s. Extract HTTP 201 of the 1-byte member, body x.",
+      "missing": "Stock OxiCloud v0.10.1 still defaults to a 10 GiB upload cap and a 10 GiB quota, so this object was not stored under stock limits. The large member is stored zeros and was not extracted. Insufficient for SPEC §3.3.",
       "how": "Chunked upload of a stored ZIP64 whose payload is zeros. Metadata size is 17179869184. Listing did not read the payload. The 1-byte member was extracted. This is not a measurement of decompressing 16 GiB of high-entropy data."
     },
     {
       "id": "product_zip_count_and_size",
       "what": "ZIP with 5000 files and length exactly 16 GiB, stored in OxiCloud, then listed and one member extracted",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "file_count": 5000,
       "entry_count": 5000,
@@ -134,12 +146,14 @@
       "entry_bytes": "x",
       "extract_http": 201,
       "concurrency": 1,
+      "measured": "Separate object from the 2-file ZIP. file_count 5000, archive_bytes 17179869184, list 0.024s, extract HTTP 201 of 1 byte x. Upload used the locally raised 32 GiB cap, not the stock 10 GiB defaults.",
+      "missing": "Did not extract the large stored-zero member. The small-archive 5000/5001 result stays its own 通过 and is not this result. Insufficient for the combined SPEC §3.3 boundary, and not a pass of the stock 10 GiB upload cap or quota.",
       "how": "Separate object from the 2-file 16 GiB ZIP. Not inferred from that run."
     },
     {
       "id": "product_rar_size_16gib",
       "what": "RAR of exactly 16 GiB stored in OxiCloud, then listed and a 1-byte member extracted",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "file_count": 2,
       "list_seconds": 0.016,
@@ -147,12 +161,14 @@
       "entry_bytes": "x",
       "extract_http": 201,
       "concurrency": 1,
+      "measured": "Chunked upload size 17179869184 under the locally raised 32 GiB cap. List HTTP 200 in 0.016s. Extract HTTP 201 of the 1-byte member, body x.",
+      "missing": "Stock defaults remain 10 GiB for upload and quota. The large member is stored zeros and was not extracted. Insufficient for SPEC §3.3.",
       "how": "Stored RAR, payload zeros, chunked upload, sidecar list and extract. Separate from the 5000-file RAR."
     },
     {
       "id": "product_rar_count_and_size",
       "what": "RAR with 5000 files and length exactly 16 GiB, stored in OxiCloud, then listed and one member extracted",
-      "result": "通过",
+      "result": "证据不足",
       "archive_bytes": 17179869184,
       "file_count": 5000,
       "entry_count": 5000,
@@ -161,6 +177,8 @@
       "entry_bytes": "x",
       "extract_http": 201,
       "concurrency": 1,
+      "measured": "Separate object. file_count 5000, archive_bytes 17179869184, list 0.022s, extract HTTP 201 of 1 byte x. Upload used the locally raised cap.",
+      "missing": "Did not extract the large stored-zero member. Not inferred from the small-archive file-count pass. Stock OxiCloud upload cap and quota remain 10 GiB. Insufficient for the combined SPEC §3.3 boundary.",
       "how": "Separate object from the 2-file 16 GiB RAR."
     },
     {
