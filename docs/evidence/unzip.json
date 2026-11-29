@@ -1,0 +1,173 @@
+{
+  "spec_version": "2026-11-29",
+  "spec_sections": ["3.2", "3.3", "4.3"],
+  "unit": {
+    "phrase_in_spec": "16G",
+    "enforced_bytes": 17179869184,
+    "enforced_meaning": "16 GiB = 16 * 1024^3",
+    "decimal_16gb_bytes": 16000000000,
+    "why_binary": "The binary reading is the larger of the two common readings, so the ceiling does not shrink the SPEC target.",
+    "file_count_limit": 5000,
+    "file_count_rule": "Non-directory members only. 5000 is accepted. 5001 refuses the whole operation."
+  },
+  "environment": {
+    "rustc": "1.100.1 (20ddd0171 2026-11-25)",
+    "zip_crate": "2.6.1",
+    "rars_crate": "0.13.1",
+    "concurrency": 1,
+    "hostname_recorded": false,
+    "stack": "PostgreSQL 16, pinned MinIO, OxiCloud v0.10.1 binary, unzip sidecar on 127.0.0.1:8090",
+    "upload_note": "The stock OxiCloud binary defaults to a 10 GiB upload cap and a 10 GiB user quota. This run raised those two local, uncommitted settings to 32 GiB and used chunked upload. Direct multipart upload stays capped at 10 GiB inside the v0.10.1 binary. scripts/foundation-up.sh was not changed."
+  },
+  "fast_suite": {
+    "command": "cargo test --manifest-path services/unzip/Cargo.toml -- --test-threads=8",
+    "lib_tests": 1,
+    "behavior_tests": 10,
+    "size_boundary_non_ignored": 3,
+    "result": "通过"
+  },
+  "items": [
+    {
+      "id": "zip_file_count_5000_and_5001",
+      "what": "ZIP file-count boundary, archive much smaller than 16 GiB",
+      "result": "通过",
+      "how": "tests/behavior.rs zip_file_count_boundary. 5000 lists. 5001 returns TooManyFiles count 5001 limit 5000. Directories do not count.",
+      "not_a_combined_pass": true
+    },
+    {
+      "id": "rar_file_count_5000_and_5001",
+      "what": "RAR file-count boundary, archive much smaller than 16 GiB",
+      "result": "通过",
+      "how": "tests/behavior.rs rar_file_count_boundary. Same 5000 accept and 5001 refuse.",
+      "not_a_combined_pass": true
+    },
+    {
+      "id": "zip_size_16gib_engine",
+      "what": "Local ZIP64 of exactly 16 GiB, file count 2",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "file_count": 2,
+      "bytes_read_while_listing": 2368,
+      "write_ms": 8843,
+      "list_ms": 22,
+      "concurrency": 1,
+      "how": "Ignored test zip_size_boundary_16gib. Extracted the 1-byte member, not the large member."
+    },
+    {
+      "id": "rar_size_16gib_engine",
+      "what": "Local stored RAR of exactly 16 GiB, file count 2",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "bytes_under_ceiling": 0,
+      "file_count": 2,
+      "bytes_read_while_listing": 16408,
+      "write_ms": 88588,
+      "list_ms": 0,
+      "concurrency": 1,
+      "how": "Ignored test rar_size_boundary_16gib."
+    },
+    {
+      "id": "zip_count_and_size_engine",
+      "what": "Local ZIP64 with 5000 files and length exactly 16 GiB",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "file_count": 5000,
+      "bytes_read_while_listing": 547150,
+      "write_ms": 8550,
+      "list_ms": 18,
+      "concurrency": 1,
+      "how": "Ignored test zip_count_and_size_boundary_together. Not inferred from the separate runs."
+    },
+    {
+      "id": "rar_count_and_size_engine",
+      "what": "Local stored RAR with 5000 files and length exactly 16 GiB",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "bytes_under_ceiling": 0,
+      "file_count": 5000,
+      "bytes_read_while_listing": 196632,
+      "write_ms": 84851,
+      "list_ms": 24,
+      "concurrency": 1,
+      "how": "Ignored test rar_count_and_size_boundary_together."
+    },
+    {
+      "id": "length_one_byte_over_16gib",
+      "what": "Declared length 16 GiB + 1 is refused before any read",
+      "result": "通过",
+      "how": "Sparse file st_size 17179869185, bytes read 0, ArchiveTooLarge. A separate reader panics if read or seek is called and is also refused."
+    },
+    {
+      "id": "security_rejects",
+      "what": "Path traversal, symlink, encryption, and a tampered RAR name",
+      "result": "通过",
+      "how": "ZIP parent and absolute names return PathTraversal. ZIP symlink returns Symlink. ZIP encryption bit returns Encrypted. Shared name checker rejects parent, absolute, drive, and backslash parent segments. A RAR name patched to ../a.txt is not listed; the observed error is Read because the header check fails. That RAR case does not by itself produce the path_traversal status."
+    },
+    {
+      "id": "product_small_zip_and_rar",
+      "what": "Real OxiCloud upload, then list, read one member, and extract through the sidecar",
+      "result": "通过",
+      "how": "Sidecar on 127.0.0.1:8090 proxying OxiCloud. ZIP list 200, member bytes hello-zip, extract 201, downloaded saved bytes hello-zip. RAR list 200, member bytes world-rar, extract 201, downloaded saved bytes world-rar. No token 401. Another user's token 404 not_found."
+    },
+    {
+      "id": "product_zip_size_16gib",
+      "what": "ZIP of exactly 16 GiB stored in OxiCloud, then listed and a 1-byte member extracted",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "file_count": 2,
+      "list_seconds": 0.019,
+      "upload_seconds": 21.257,
+      "entry_bytes": "x",
+      "extract_http": 201,
+      "concurrency": 1,
+      "how": "Chunked upload of a stored ZIP64 whose payload is zeros. Metadata size is 17179869184. Listing did not read the payload. The 1-byte member was extracted. This is not a measurement of decompressing 16 GiB of high-entropy data."
+    },
+    {
+      "id": "product_zip_count_and_size",
+      "what": "ZIP with 5000 files and length exactly 16 GiB, stored in OxiCloud, then listed and one member extracted",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "file_count": 5000,
+      "entry_count": 5000,
+      "list_seconds": 0.024,
+      "upload_seconds": 19.863,
+      "entry_bytes": "x",
+      "extract_http": 201,
+      "concurrency": 1,
+      "how": "Separate object from the 2-file 16 GiB ZIP. Not inferred from that run."
+    },
+    {
+      "id": "product_rar_size_16gib",
+      "what": "RAR of exactly 16 GiB stored in OxiCloud, then listed and a 1-byte member extracted",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "file_count": 2,
+      "list_seconds": 0.016,
+      "upload_seconds": 18.679,
+      "entry_bytes": "x",
+      "extract_http": 201,
+      "concurrency": 1,
+      "how": "Stored RAR, payload zeros, chunked upload, sidecar list and extract. Separate from the 5000-file RAR."
+    },
+    {
+      "id": "product_rar_count_and_size",
+      "what": "RAR with 5000 files and length exactly 16 GiB, stored in OxiCloud, then listed and one member extracted",
+      "result": "通过",
+      "archive_bytes": 17179869184,
+      "file_count": 5000,
+      "entry_count": 5000,
+      "list_seconds": 0.022,
+      "upload_seconds": 18.37,
+      "entry_bytes": "x",
+      "extract_http": 201,
+      "concurrency": 1,
+      "how": "Separate object from the 2-file 16 GiB RAR."
+    },
+    {
+      "id": "browser_click",
+      "what": "Click 查看内容, 预览, and 取出 in a browser",
+      "result": "通过",
+      "how": "Opened http://127.0.0.1:8090/ . Login, 查看内容 on notes.zip, list of notes/hello.txt and b.txt, 预览 showed preview-me, 取出 showed 已将 b.txt 取出到当前文件夹。, 返回文件 showed b.txt. A 390px-wide viewport stayed a single column without overlapping controls. No error banner."
+    }
+  ]
+}
