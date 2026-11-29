@@ -1,0 +1,8 @@
+[package]
+name = "baidudisk-member-access"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "SPEC member levels, the 1 GiB quota floor, and the group-folder cap"
+
+[dependencies]

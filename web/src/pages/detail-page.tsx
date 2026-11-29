@@ -23,13 +23,18 @@ import {
   type DiskFile,
 } from '../session'
 import PreviewPane from './preview-pane'
+import SectionTabs, {type Section} from './section-tabs'
 
 export default function DetailPage({
   token,
   onLogout,
+  section,
+  onSection,
 }: {
   token: string
   onLogout: () => void
+  section: Section
+  onSection: (value: Section) => void
 }) {
   const isNarrow = useMediaQuery('(max-width: 1024px)', true)
   const [username, setUsername] = useState('')
@@ -88,6 +93,10 @@ export default function DetailPage({
         onLogout()
         return
       }
+      if (result.status === 507) {
+        setError('已超过配额。1 G = 1 GiB = 1,073,741,824 字节。')
+        return
+      }
       if (result.status !== 201) {
         setError('上传没有完成。')
         return
@@ -130,17 +139,20 @@ export default function DetailPage({
       defaultHasDividers
       header={
         <LayoutHeader hasDivider padding={4}>
-          <HStack gap={4} vAlign="center">
-            <StackItem size="fill">
-              <VStack gap={1}>
-                <Heading level={1}>我的文件</Heading>
-                <Text type="body" color="secondary">
-                  {username ? `当前用户 ${username}` : '正在读取账号'}
-                </Text>
-              </VStack>
-            </StackItem>
-            <Button label="退出" onClick={onLogout} />
-          </HStack>
+          <VStack gap={3}>
+            <HStack gap={4} vAlign="center">
+              <StackItem size="fill">
+                <VStack gap={1}>
+                  <Heading level={1}>我的文件</Heading>
+                  <Text type="body" color="secondary">
+                    {username ? `当前用户 ${username}` : '正在读取账号'}
+                  </Text>
+                </VStack>
+              </StackItem>
+              <Button label="退出" onClick={onLogout} />
+            </HStack>
+            <SectionTabs value={section} onChange={onSection} />
+          </VStack>
         </LayoutHeader>
       }
       content={

@@ -1,0 +1,717 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index ccc2095e..659f8663 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -907,6 +907,10 @@ dependencies = [
+  "time",
+ ]
+ 
++[[package]]
++name = "baidudisk-member-access"
++version = "0.1.0"
++
+ [[package]]
+ name = "base16ct"
+ version = "0.2.0"
+@@ -4629,6 +4633,7 @@ dependencies = [
+  "azure_core",
+  "azure_storage",
+  "azure_storage_blobs",
++ "baidudisk-member-access",
+  "base64 0.22.1",
+  "blake3",
+  "bytes",
+diff --git a/Cargo.toml b/Cargo.toml
+index 33746b6e..0b600fae 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -227,6 +227,7 @@ ndarray = { version = "0.17.2", optional = true }
+ metrics = "0.24"
+ metrics-exporter-prometheus = { version = "0.18", default-features = false }
+ rustix = { version = "1", features = ["fs"] }
++baidudisk-member-access = { path = "../../crates/member-access" }
+ 
+ [features]
+ default = []
+diff --git a/migrations/20261129000000_member_levels.sql b/migrations/20261129000000_member_levels.sql
+new file mode 100644
+index 00000000..8d5bb1a3
+--- /dev/null
++++ b/migrations/20261129000000_member_levels.sql
+@@ -0,0 +1,7 @@
++-- no-transaction
++-- baidudisk SPEC member levels. Distinct from owner/editor/contributor/commenter/viewer.
++ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_manage';
++ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_share_download';
++ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_view_only';
++ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_upload_only';
++ALTER TYPE storage.grant_role ADD VALUE IF NOT EXISTS 'bd_edit';
+diff --git a/src/application/dtos/grant_dto.rs b/src/application/dtos/grant_dto.rs
+index 8324d74a..96522126 100644
+--- a/src/application/dtos/grant_dto.rs
++++ b/src/application/dtos/grant_dto.rs
+@@ -164,6 +164,16 @@ pub enum RoleDto {
+     Contributor,
+     Editor,
+     Owner,
++    #[serde(rename = "bd_manage")]
++    BdManage,
++    #[serde(rename = "bd_share_download")]
++    BdShareDownload,
++    #[serde(rename = "bd_view_only")]
++    BdViewOnly,
++    #[serde(rename = "bd_upload_only")]
++    BdUploadOnly,
++    #[serde(rename = "bd_edit")]
++    BdEdit,
+ }
+ 
+ impl From<RoleDto> for Role {
+@@ -174,6 +184,11 @@ impl From<RoleDto> for Role {
+             RoleDto::Contributor => Role::Contributor,
+             RoleDto::Editor => Role::Editor,
+             RoleDto::Owner => Role::Owner,
++            RoleDto::BdManage => Role::BdManage,
++            RoleDto::BdShareDownload => Role::BdShareDownload,
++            RoleDto::BdViewOnly => Role::BdViewOnly,
++            RoleDto::BdUploadOnly => Role::BdUploadOnly,
++            RoleDto::BdEdit => Role::BdEdit,
+         }
+     }
+ }
+@@ -186,6 +201,11 @@ impl From<Role> for RoleDto {
+             Role::Contributor => RoleDto::Contributor,
+             Role::Editor => RoleDto::Editor,
+             Role::Owner => RoleDto::Owner,
++            Role::BdManage => RoleDto::BdManage,
++            Role::BdShareDownload => RoleDto::BdShareDownload,
++            Role::BdViewOnly => RoleDto::BdViewOnly,
++            Role::BdUploadOnly => RoleDto::BdUploadOnly,
++            Role::BdEdit => RoleDto::BdEdit,
+         }
+     }
+ }
+diff --git a/src/application/services/auth_application_service.rs b/src/application/services/auth_application_service.rs
+index 3de6528c..cd132ced 100644
+--- a/src/application/services/auth_application_service.rs
++++ b/src/application/services/auth_application_service.rs
+@@ -4981,11 +4981,14 @@ impl AuthApplicationService {
+     ) -> Result<(), DomainError> {
+         self.require_can_modify(caller_id, user_id).await?;
+ 
+-        if quota_bytes < 0 {
++        if !baidudisk_member_access::quota_assignment_allowed(quota_bytes) {
+             return Err(DomainError::new(
+                 ErrorKind::InvalidInput,
+                 "User",
+-                "Quota must be non-negative".to_string(),
++                format!(
++                    "Member quota starts at 1 GiB ({} bytes)",
++                    baidudisk_member_access::GIBIBYTE
++                ),
+             ));
+         }
+         self.user_storage
+diff --git a/src/application/services/drive_management_service.rs b/src/application/services/drive_management_service.rs
+index b13fb847..8a49a253 100644
+--- a/src/application/services/drive_management_service.rs
++++ b/src/application/services/drive_management_service.rs
+@@ -164,7 +164,17 @@ impl DriveManagementService {
+             .drive_repo
+             .create_shared_drive_atomic(trimmed, owner_subject, quota_bytes, caller_id)
+             .await
+-            .map_err(|e| DomainError::internal_error("Drive", format!("create failed: {e:?}")))?;
++            .map_err(|e| match e {
++                crate::domain::repositories::drive_repository::DriveRepositoryError::GroupFolderCap(
++                    n,
++                ) => DomainError::validation_error(format!(
++                    "This enterprise already has {n} group folders; the cap is {}.",
++                    baidudisk_member_access::MAX_GROUP_FOLDERS
++                )),
++                other => {
++                    DomainError::internal_error("Drive", format!("create failed: {other:?}"))
++                }
++            })?;
+ 
+         tracing::info!(
+             target: "audit",
+diff --git a/src/common/config.rs b/src/common/config.rs
+index a669c567..6122a45e 100644
+--- a/src/common/config.rs
++++ b/src/common/config.rs
+@@ -281,18 +281,18 @@ pub struct StorageConfig {
+ /// so an operator who never touches the knobs gets one figure to remember.
+ ///
+ /// These are NOT the historical values — the comment here used to say they
+-/// were, which was the justification for the old ones. User went 1 GiB →
+-/// 10 GiB, admin 100 GiB → 10 GiB (the only one that shrank, and it was
+-/// already clamped to free disk space at creation, so 100 GiB mostly meant
+-/// "the disk"), and shared drives 0 → 10 GiB, which is a change of KIND:
++/// were, which was the justification for the old ones. Admin stayed at
++/// 10 GiB, and shared drives 0 → 10 GiB, which is a change of KIND:
+ /// they were unlimited before. `OXICLOUD_DEFAULT_SHARED_DRIVE_QUOTA_BYTES=0`
+-/// restores that.
++/// restores that. New non-admin accounts start at 1 GiB (1024³ bytes),
++/// the baidudisk member-quota floor. Assignments below that floor are
++/// rejected in `update_user_quota`.
+ ///
+ /// Note what the user figure governs: a personal drive carries no quota of
+ /// its own, so the account's number caps the SUM across all of that user's
+ /// personal drives — 10 GiB total, not per drive. A shared drive carries its
+ /// own and counts against no account. See `docs/plan/drive.md` §7.
+-const DEFAULT_USER_QUOTA_BYTES: i64 = 10_737_418_240; // 10 GiB
++const DEFAULT_USER_QUOTA_BYTES: i64 = 1_073_741_824; // 1 GiB (1024^3). baidudisk member quota starts here.
+ const DEFAULT_ADMIN_QUOTA_BYTES: i64 = 10_737_418_240; // 10 GiB
+ const DEFAULT_SHARED_DRIVE_QUOTA_BYTES: i64 = 10_737_418_240; // 10 GiB
+ 
+diff --git a/src/domain/repositories/drive_repository.rs b/src/domain/repositories/drive_repository.rs
+index d46d8bcd..e4a91ad2 100644
+--- a/src/domain/repositories/drive_repository.rs
++++ b/src/domain/repositories/drive_repository.rs
+@@ -35,6 +35,8 @@ pub enum DriveRepositoryError {
+     InvalidKind(String),
+     #[error("Storage error: {0}")]
+     StorageError(String),
++    #[error("Group folder cap reached with {0} shared drives")]
++    GroupFolderCap(i64),
+ }
+ 
+ /// A drive paired with the display name from its root folder.
+diff --git a/src/domain/services/authorization.rs b/src/domain/services/authorization.rs
+index e1a213d3..59ffc1dc 100644
+--- a/src/domain/services/authorization.rs
++++ b/src/domain/services/authorization.rs
+@@ -311,6 +311,16 @@ pub enum Role {
+     Contributor,
+     Editor,
+     Owner,
++    /// SPEC 可管理. Not [`Role::Owner`].
++    BdManage,
++    /// SPEC 可分享下载.
++    BdShareDownload,
++    /// SPEC 仅查看. `Read` without byte download; middleware enforces that split.
++    BdViewOnly,
++    /// SPEC 仅上传. `Create` without `Read`.
++    BdUploadOnly,
++    /// SPEC 编辑. File collaboration without membership changes.
++    BdEdit,
+ }
+ 
+ impl Role {
+@@ -337,6 +347,13 @@ impl Role {
+                 Permission::Delete,
+                 Permission::Manage,
+             ],
++            Role::BdManage => level_permissions(baidudisk_member_access::MemberLevel::Manage),
++            Role::BdShareDownload => {
++                level_permissions(baidudisk_member_access::MemberLevel::ShareDownload)
++            }
++            Role::BdViewOnly => level_permissions(baidudisk_member_access::MemberLevel::ViewOnly),
++            Role::BdUploadOnly => level_permissions(baidudisk_member_access::MemberLevel::UploadOnly),
++            Role::BdEdit => level_permissions(baidudisk_member_access::MemberLevel::Edit),
+         }
+     }
+ 
+@@ -349,6 +366,11 @@ impl Role {
+             Role::Contributor => "contributor",
+             Role::Editor => "editor",
+             Role::Owner => "owner",
++            Role::BdManage => baidudisk_member_access::MemberLevel::Manage.wire(),
++            Role::BdShareDownload => baidudisk_member_access::MemberLevel::ShareDownload.wire(),
++            Role::BdViewOnly => baidudisk_member_access::MemberLevel::ViewOnly.wire(),
++            Role::BdUploadOnly => baidudisk_member_access::MemberLevel::UploadOnly.wire(),
++            Role::BdEdit => baidudisk_member_access::MemberLevel::Edit.wire(),
+         }
+     }
+ 
+@@ -362,22 +384,66 @@ impl Role {
+             "contributor" => Some(Role::Contributor),
+             "editor" => Some(Role::Editor),
+             "owner" => Some(Role::Owner),
+-            _ => None,
++            other => baidudisk_member_access::MemberLevel::parse(other).map(Role::from),
+         }
+     }
+ 
+     /// Every role, in declaration order. Mirrors the `storage.grant_role`
+     /// ENUM order in PG, which is weakest-to-strongest as written here for
+     /// historical reasons (`storage.grant_role` declares strongest first).
+-    pub const ALL: [Role; 5] = [
++    pub const ALL: [Role; 10] = [
+         Role::Viewer,
+         Role::Commenter,
+         Role::Contributor,
+         Role::Editor,
+         Role::Owner,
++        Role::BdManage,
++        Role::BdShareDownload,
++        Role::BdViewOnly,
++        Role::BdUploadOnly,
++        Role::BdEdit,
+     ];
+ }
+ 
++fn level_permissions(
++    level: baidudisk_member_access::MemberLevel,
++) -> &'static [Permission] {
++    use baidudisk_member_access::MemberLevel::*;
++    match level {
++        Manage => &[
++            Permission::Read,
++            Permission::Create,
++            Permission::Update,
++            Permission::Delete,
++            Permission::Share,
++            Permission::Manage,
++        ],
++        ShareDownload => &[Permission::Read, Permission::Share],
++        ViewOnly => &[Permission::Read],
++        UploadOnly => &[Permission::Create],
++        Edit => &[
++            Permission::Read,
++            Permission::Create,
++            Permission::Update,
++            Permission::Delete,
++            Permission::Share,
++        ],
++    }
++}
++
++impl From<baidudisk_member_access::MemberLevel> for Role {
++    fn from(level: baidudisk_member_access::MemberLevel) -> Self {
++        use baidudisk_member_access::MemberLevel::*;
++        match level {
++            Manage => Role::BdManage,
++            ShareDownload => Role::BdShareDownload,
++            ViewOnly => Role::BdViewOnly,
++            UploadOnly => Role::BdUploadOnly,
++            Edit => Role::BdEdit,
++        }
++    }
++}
++
+ impl fmt::Display for Role {
+     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+         write!(f, "{}", self.as_str())
+@@ -397,13 +463,29 @@ pub fn roles_implying(permission: Permission) -> &'static [Role] {
+             Role::Contributor,
+             Role::Editor,
+             Role::Owner,
++            Role::BdManage,
++            Role::BdShareDownload,
++            Role::BdViewOnly,
++            Role::BdEdit,
+         ],
+         Comment => &[Role::Commenter, Role::Editor, Role::Owner],
+-        Create => &[Role::Contributor, Role::Editor, Role::Owner],
+-        Update => &[Role::Editor, Role::Owner],
+-        Delete => &[Role::Owner],
+-        Share => &[Role::Owner],
+-        Manage => &[Role::Owner],
++        Create => &[
++            Role::Contributor,
++            Role::Editor,
++            Role::Owner,
++            Role::BdManage,
++            Role::BdUploadOnly,
++            Role::BdEdit,
++        ],
++        Update => &[Role::Editor, Role::Owner, Role::BdManage, Role::BdEdit],
++        Delete => &[Role::Owner, Role::BdManage, Role::BdEdit],
++        Share => &[
++            Role::Owner,
++            Role::BdManage,
++            Role::BdShareDownload,
++            Role::BdEdit,
++        ],
++        Manage => &[Role::Owner, Role::BdManage],
+     }
+ }
+ 
+@@ -596,4 +678,27 @@ mod tests {
+         }
+         assert!(Permission::parse("administrate").is_none());
+     }
++
++    #[test]
++    fn member_levels_expand_to_the_policy_atoms() {
++        use baidudisk_member_access::{Atom, MemberLevel};
++        for level in MemberLevel::ALL {
++            let role = Role::from(level);
++            assert_eq!(role.as_str(), level.wire());
++            assert_eq!(Role::parse(level.wire()), Some(role));
++            let expanded = role.expand();
++            for atom in level.atoms() {
++                let perm = match atom {
++                    Atom::Read => Permission::Read,
++                    Atom::Create => Permission::Create,
++                    Atom::Update => Permission::Update,
++                    Atom::Delete => Permission::Delete,
++                    Atom::Share => Permission::Share,
++                    Atom::Manage => Permission::Manage,
++                };
++                assert!(expanded.contains(&perm), "{role} missing {perm}");
++            }
++            assert_eq!(expanded.len(), level.atoms().len());
++        }
++    }
+ }
+diff --git a/src/infrastructure/repositories/pg/drive_pg_repository.rs b/src/infrastructure/repositories/pg/drive_pg_repository.rs
+index 618430b2..e013df1e 100644
+--- a/src/infrastructure/repositories/pg/drive_pg_repository.rs
++++ b/src/infrastructure/repositories/pg/drive_pg_repository.rs
+@@ -422,6 +422,20 @@ impl DriveRepository for DrivePgRepository {
+             .await
+             .map_err(|e| Self::map_sqlx_err("create_shared_drive_atomic.begin", e))?;
+ 
++        sqlx::query("SELECT pg_advisory_xact_lock(814200)")
++            .execute(&mut *tx)
++            .await
++            .map_err(|e| Self::map_sqlx_err("create_shared_drive_atomic.lock", e))?;
++        let existing: i64 = sqlx::query_scalar(
++            "SELECT COUNT(*) FROM storage.drives WHERE kind = 'shared'",
++        )
++        .fetch_one(&mut *tx)
++        .await
++        .map_err(|e| Self::map_sqlx_err("create_shared_drive_atomic.count", e))?;
++        if !baidudisk_member_access::group_folder_create_allowed(existing) {
++            return Err(DriveRepositoryError::GroupFolderCap(existing));
++        }
++
+         // 1. Drive row (root_folder_id NULL — populated in step 3).
+         let drive_id: Uuid = sqlx::query_scalar(
+             r#"
+diff --git a/src/interfaces/api/routes.rs b/src/interfaces/api/routes.rs
+index 978e0a2d..b4daf8bc 100644
+--- a/src/interfaces/api/routes.rs
++++ b/src/interfaces/api/routes.rs
+@@ -898,10 +898,15 @@ pub fn create_api_routes(app_state: &Arc<AppState>) -> Router<Arc<AppState>> {
+     // (benches/ROUND13.md §H1). Compression is likewise the global layer's
+     // job — re-applying it here (no predicate) would compress media
+     // downloads, burning CPU for ~0 gain and stripping `Content-Length`.
+-    router.layer(axum::middleware::from_fn_with_state(
+-        app_state.clone(),
+-        crate::interfaces::middleware::server_status::server_status_middleware,
+-    ))
++    router
++        .route_layer(axum::middleware::from_fn_with_state(
++            app_state.clone(),
++            crate::interfaces::middleware::member_level::member_level_middleware,
++        ))
++        .layer(axum::middleware::from_fn_with_state(
++            app_state.clone(),
++            crate::interfaces::middleware::server_status::server_status_middleware,
++        ))
+ }
+ 
+ /// Catch-all 404 for unknown `/api/*` paths. Pure log-anchoring
+diff --git a/src/interfaces/middleware/member_level.rs b/src/interfaces/middleware/member_level.rs
+new file mode 100644
+index 00000000..6a7ed80c
+--- /dev/null
++++ b/src/interfaces/middleware/member_level.rs
+@@ -0,0 +1,292 @@
++use std::sync::Arc;
++
++use axum::{
++    Json,
++    body::Body,
++    extract::{Request, State},
++    http::{Method, StatusCode},
++    middleware::Next,
++    response::{IntoResponse, Response},
++};
++use baidudisk_member_access::{MemberLevel, MemberOp};
++use serde_json::Value;
++use uuid::Uuid;
++
++use crate::application::dtos::user_dto::CurrentUser;
++use crate::common::di::AppState;
++
++pub async fn member_level_middleware(
++    State(state): State<Arc<AppState>>,
++    request: Request,
++    next: Next,
++) -> Response {
++    let method = request.method().clone();
++    let path = without_api_prefix(request.uri().path()).to_string();
++    let op = match classify(&method, &path) {
++        Some(op) => op,
++        None => return next.run(request).await,
++    };
++    let Some(user) = request.extensions().get::<Arc<CurrentUser>>().cloned() else {
++        return next.run(request).await;
++    };
++    let Some(pool) = state.db_pool.clone() else {
++        return next.run(request).await;
++    };
++
++    let (request, folder_id) = match op {
++        MemberOp::Download => {
++            let folder_id = download_folder(&pool, &path).await;
++            (request, folder_id)
++        }
++        MemberOp::ChangeGrants => resolve_grant_target(&pool, request, &path).await,
++        _ => (request, None),
++    };
++    let Some(folder_id) = folder_id else {
++        return next.run(request).await;
++    };
++    let Some(level) = effective_level(&pool, user.id, folder_id).await else {
++        return next.run(request).await;
++    };
++    if level.allows(op) {
++        next.run(request).await
++    } else {
++        (
++            StatusCode::FORBIDDEN,
++            Json(serde_json::json!({
++                "error_type": "AccessDenied",
++                "message": format!("{} cannot {}", level.label_zh(), op_label(op)),
++            })),
++        )
++            .into_response()
++    }
++}
++
++fn without_api_prefix(path: &str) -> &str {
++    path.strip_prefix("/api").unwrap_or(path)
++}
++
++fn classify(method: &Method, path: &str) -> Option<MemberOp> {
++    if method == Method::GET && is_exact_file(path) {
++        return Some(MemberOp::Download);
++    }
++    if method == Method::GET && path.starts_with("/folders/") && path.ends_with("/download") {
++        return Some(MemberOp::Download);
++    }
++    if is_grant_write(method, path) {
++        return Some(MemberOp::ChangeGrants);
++    }
++    None
++}
++
++fn is_exact_file(path: &str) -> bool {
++    let Some(rest) = path.strip_prefix("/files/") else {
++        return false;
++    };
++    !rest.is_empty() && !rest.contains('/') && Uuid::parse_str(rest).is_ok()
++}
++
++fn is_grant_write(method: &Method, path: &str) -> bool {
++    if method == Method::POST && path == "/grants" {
++        return true;
++    }
++    if method == Method::PUT && path == "/grants/role" {
++        return true;
++    }
++    if method == Method::DELETE && path.starts_with("/grants/") {
++        return true;
++    }
++    if path.starts_with("/drives/") && path.contains("/members") {
++        return matches!(*method, Method::POST | Method::PATCH | Method::DELETE);
++    }
++    false
++}
++
++fn op_label(op: MemberOp) -> &'static str {
++    match op {
++        MemberOp::Download => "download",
++        MemberOp::ChangeGrants => "change member permissions",
++        _ => "perform that action",
++    }
++}
++
++async fn download_folder(pool: &sqlx::PgPool, path: &str) -> Option<Uuid> {
++    if is_exact_file(path) {
++        let id = Uuid::parse_str(path.trim_start_matches("/files/")).ok()?;
++        return sqlx::query_scalar("SELECT folder_id FROM storage.files WHERE id = $1")
++            .bind(id)
++            .fetch_optional(pool)
++            .await
++            .ok()
++            .flatten();
++    }
++    let rest = path.strip_prefix("/folders/")?;
++    let id = Uuid::parse_str(rest.split('/').next()?).ok()?;
++    Some(id)
++}
++
++async fn resolve_grant_target(
++    pool: &sqlx::PgPool,
++    request: Request,
++    path: &str,
++) -> (Request, Option<Uuid>) {
++    if let Some(id) = drive_id_from_members_path(path) {
++        let folder = root_folder(pool, id).await;
++        return (request, folder);
++    }
++    if path.starts_with("/grants/") && request.method() == Method::DELETE {
++        let id = path
++            .trim_start_matches("/grants/")
++            .split('/')
++            .next()
++            .and_then(|s| Uuid::parse_str(s).ok());
++        let folder = match id {
++            Some(id) => grant_folder(pool, id).await,
++            None => None,
++        };
++        return (request, folder);
++    }
++    let (parts, body) = request.into_parts();
++    let bytes = match axum::body::to_bytes(body, 1024 * 1024).await {
++        Ok(bytes) => bytes,
++        Err(_) => return (Request::from_parts(parts, Body::empty()), None),
++    };
++    let folder = resource_folder(pool, &bytes).await;
++    let request = Request::from_parts(parts, Body::from(bytes));
++    (request, folder)
++}
++
++fn drive_id_from_members_path(path: &str) -> Option<Uuid> {
++    let rest = path.strip_prefix("/drives/")?;
++    let id = rest.split('/').next()?;
++    if !rest.contains("/members") {
++        return None;
++    }
++    Uuid::parse_str(id).ok()
++}
++
++async fn root_folder(pool: &sqlx::PgPool, drive_id: Uuid) -> Option<Uuid> {
++    sqlx::query_scalar("SELECT root_folder_id FROM storage.drives WHERE id = $1")
++        .bind(drive_id)
++        .fetch_optional(pool)
++        .await
++        .ok()
++        .flatten()
++}
++
++async fn grant_folder(pool: &sqlx::PgPool, grant_id: Uuid) -> Option<Uuid> {
++    let row: Option<(String, Uuid)> = sqlx::query_as(
++        "SELECT resource_type, resource_id FROM storage.role_grants WHERE id = $1",
++    )
++    .bind(grant_id)
++    .fetch_optional(pool)
++    .await
++    .ok()
++    .flatten();
++    let (kind, id) = row?;
++    match kind.as_str() {
++        "folder" => Some(id),
++        "file" => sqlx::query_scalar("SELECT folder_id FROM storage.files WHERE id = $1")
++            .bind(id)
++            .fetch_optional(pool)
++            .await
++            .ok()
++            .flatten(),
++        "drive" => root_folder(pool, id).await,
++        _ => None,
++    }
++}
++
++async fn resource_folder(pool: &sqlx::PgPool, bytes: &[u8]) -> Option<Uuid> {
++    let value: Value = serde_json::from_slice(bytes).ok()?;
++    let resource = value.get("resource")?;
++    let kind = resource.get("type")?.as_str()?;
++    let id = Uuid::parse_str(resource.get("id")?.as_str()?).ok()?;
++    match kind {
++        "folder" => Some(id),
++        "file" => sqlx::query_scalar("SELECT folder_id FROM storage.files WHERE id = $1")
++            .bind(id)
++            .fetch_optional(pool)
++            .await
++            .ok()
++            .flatten(),
++        "drive" => root_folder(pool, id).await,
++        _ => None,
++    }
++}
++
++async fn effective_level(pool: &sqlx::PgPool, user_id: Uuid, folder_id: Uuid) -> Option<MemberLevel> {
++    let wire: Option<String> = sqlx::query_scalar(
++        r#"
++        SELECT role
++          FROM (
++            SELECT g.role::text AS role, nlevel(anc.lpath) AS specificity
++              FROM storage.folders target
++              JOIN storage.folders anc ON anc.lpath @> target.lpath
++              JOIN storage.role_grants g
++                ON g.resource_type = 'folder' AND g.resource_id = anc.id
++             WHERE target.id = $1
++               AND g.role::text LIKE 'bd_%'
++               AND (g.expires_at IS NULL OR g.expires_at > NOW())
++               AND (
++                    (g.subject_type = 'user' AND g.subject_id = $2)
++                    OR (g.subject_type = 'group' AND g.subject_id IN (
++                        SELECT group_id FROM auth.subject_group_members WHERE member_user_id = $2
++                    ))
++               )
++            UNION ALL
++            SELECT g.role::text AS role, 0 AS specificity
++              FROM storage.folders target
++              JOIN storage.role_grants g
++                ON g.resource_type = 'drive' AND g.resource_id = target.drive_id
++             WHERE target.id = $1
++               AND g.role::text LIKE 'bd_%'
++               AND (g.expires_at IS NULL OR g.expires_at > NOW())
++               AND (
++                    (g.subject_type = 'user' AND g.subject_id = $2)
++                    OR (g.subject_type = 'group' AND g.subject_id IN (
++                        SELECT group_id FROM auth.subject_group_members WHERE member_user_id = $2
++                    ))
++               )
++          ) levels
++         ORDER BY specificity DESC
++         LIMIT 1
++        "#,
++    )
++    .bind(folder_id)
++    .bind(user_id)
++    .fetch_optional(pool)
++    .await
++    .ok()
++    .flatten();
++    wire.as_deref().and_then(MemberLevel::parse)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn download_and_grant_paths_match_after_nest_strips_api() {
++        let file = "/files/11111111-1111-1111-1111-111111111111";
++        assert_eq!(
++            without_api_prefix("/api/files/11111111-1111-1111-1111-111111111111"),
++            file
++        );
++        assert_eq!(without_api_prefix(file), file);
++        assert_eq!(classify(&Method::GET, file), Some(MemberOp::Download));
++        assert_eq!(
++            classify(&Method::GET, "/files/11111111-1111-1111-1111-111111111111/metadata"),
++            None
++        );
++        assert_eq!(
++            classify(&Method::GET, "/folders/11111111-1111-1111-1111-111111111111/download"),
++            Some(MemberOp::Download)
++        );
++        assert_eq!(
++            classify(&Method::POST, "/drives/11111111-1111-1111-1111-111111111111/members"),
++            Some(MemberOp::ChangeGrants)
++        );
++        assert_eq!(classify(&Method::GET, "/drives"), None);
++        assert_eq!(classify(&Method::POST, "/files/upload"), None);
++    }
++}
+diff --git a/src/interfaces/middleware/mod.rs b/src/interfaces/middleware/mod.rs
+index 3f3e9652..9ce28c0b 100644
+--- a/src/interfaces/middleware/mod.rs
++++ b/src/interfaces/middleware/mod.rs
+@@ -4,6 +4,7 @@ pub mod auth;
+ pub mod csrf;
+ pub mod dpop;
+ pub mod locale;
++pub mod member_level;
+ pub mod rate_limit;
+ pub mod security_headers;
+ pub mod server_status;

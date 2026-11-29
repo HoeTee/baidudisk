@@ -1,0 +1,465 @@
+{
+  "base_url": "http://127.0.0.1:8086",
+  "checks": {
+    "accept_quota_of_1_gib": {
+      "assigned_bytes": 1073741824,
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "admin_login": {
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_edit_change_grants": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_edit_delete": {
+      "error_type": null,
+      "http": 204,
+      "result": "pass",
+      "target": "own"
+    },
+    "bd_edit_download": {
+      "body_len": 15,
+      "content_type": "text/plain",
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_edit_list_subfolder": {
+      "fixture_visible": true,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_edit_metadata": {
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_edit_rename": {
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_edit_rename_restored": {
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_edit_share_create": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_edit_upload": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_manage_change_grants": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_manage_delete": {
+      "error_type": null,
+      "http": 204,
+      "result": "pass",
+      "target": "own"
+    },
+    "bd_manage_download": {
+      "body_len": 15,
+      "content_type": "text/plain",
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_manage_list_subfolder": {
+      "fixture_visible": true,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_manage_metadata": {
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_manage_probe_member_removed": {
+      "http": 204,
+      "result": "pass"
+    },
+    "bd_manage_rename": {
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_manage_rename_restored": {
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_manage_share_create": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_manage_upload": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_share_download_change_grants": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_share_download_delete": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass",
+      "target": "fixture"
+    },
+    "bd_share_download_download": {
+      "body_len": 15,
+      "content_type": "text/plain",
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_share_download_list_subfolder": {
+      "fixture_visible": true,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_share_download_metadata": {
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_share_download_rename": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_share_download_share_create": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_share_download_upload": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_upload_only_change_grants": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_upload_only_delete": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass",
+      "target": "own"
+    },
+    "bd_upload_only_download": {
+      "body_len": 67,
+      "content_type": "application/json",
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_upload_only_list_subfolder": {
+      "fixture_visible": false,
+      "http": 404,
+      "result": "pass"
+    },
+    "bd_upload_only_metadata": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass"
+    },
+    "bd_upload_only_rename": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass"
+    },
+    "bd_upload_only_share_create": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass"
+    },
+    "bd_upload_only_upload": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "bd_view_only_change_grants": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_view_only_delete": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass",
+      "target": "fixture"
+    },
+    "bd_view_only_download": {
+      "body_len": 67,
+      "content_type": "application/json",
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_view_only_list_subfolder": {
+      "fixture_visible": true,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_view_only_metadata": {
+      "error_type": null,
+      "http": 200,
+      "result": "pass"
+    },
+    "bd_view_only_rename": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_view_only_share_create": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "bd_view_only_upload": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "config": {
+      "http": 200,
+      "note": "patched debug build reports 0.10.1-dirty; the submodule commit stays v0.10.1",
+      "result": "pass",
+      "version": "0.10.1-dirty"
+    },
+    "create_access-edit": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-inherit": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-manage": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-outsider": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-probe": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-quota": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-share": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-upload": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_access-view": {
+      "default_quota_bytes": 1073741824,
+      "error_type": null,
+      "http": 201,
+      "login": 200,
+      "result": "pass"
+    },
+    "create_group_folder": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "create_subfolder": {
+      "http": 201,
+      "result": "pass"
+    },
+    "fixture_survived_denied_deletes": {
+      "http": 200,
+      "result": "pass"
+    },
+    "folder_grant_created": {
+      "error_type": null,
+      "grant": 201,
+      "nested": 201,
+      "parent": 201,
+      "result": "pass",
+      "upload": 201
+    },
+    "grant_bd_edit": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "grant_bd_manage": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "grant_bd_share_download": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "grant_bd_upload_only": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "grant_bd_view_only": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "group_folder_cap_200": {
+      "created_this_run": 199,
+      "early_failure": null,
+      "overflow_error": "InvalidInput",
+      "overflow_http": 400,
+      "result": "pass",
+      "shared_after": 200,
+      "shared_before": 1
+    },
+    "member_personal_folder_isolated": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass"
+    },
+    "new_member_starts_at_1_gib": {
+      "expected": 1073741824,
+      "result": "pass",
+      "storage_quota_bytes": 1073741824
+    },
+    "outsider_cannot_download": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass"
+    },
+    "outsider_cannot_list_group_folder": {
+      "error_type": "NotFound",
+      "http": 404,
+      "result": "pass"
+    },
+    "personal_drive_does_not_consume_group_cap": {
+      "error_type": null,
+      "http": 201,
+      "personal_after": 11,
+      "personal_before": 10,
+      "result": "pass"
+    },
+    "quota_user_personal_folder": {
+      "http": 200,
+      "result": "pass"
+    },
+    "reject_quota_below_1_gib": {
+      "assigned_bytes": 1073741823,
+      "error_type": "InvalidInput",
+      "http": 400,
+      "result": "pass"
+    },
+    "reject_upload_past_quota": {
+      "error_type": "QuotaExceeded",
+      "extra_bytes": 1,
+      "http": 507,
+      "result": "pass"
+    },
+    "revoke_drive_membership": {
+      "after": 404,
+      "before": 200,
+      "error_type": "NotFound",
+      "result": "pass",
+      "revoke": 204
+    },
+    "revoke_folder_grant": {
+      "error_type": null,
+      "list_after": 404,
+      "result": "pass",
+      "revoke": 204
+    },
+    "setup_admin": {
+      "error_type": null,
+      "http": 201,
+      "result": "pass"
+    },
+    "subfolder_inherits_view_only": {
+      "http": 200,
+      "result": "pass"
+    },
+    "subfolder_view_only_cannot_download": {
+      "error_type": "AccessDenied",
+      "http": 403,
+      "result": "pass"
+    },
+    "upload_exact_remaining_gibibyte": {
+      "error_type": null,
+      "http": 201,
+      "quota_before": 0,
+      "result": "pass",
+      "size": 1073741824
+    },
+    "upload_fixture_in_subfolder": {
+      "http": 201,
+      "result": "pass",
+      "size": 15
+    }
+  },
+  "spec_version": "2026-11-29",
+  "summary": {
+    "failed": 0,
+    "passed": 80
+  },
+  "unit": {
+    "bytes": 1073741824,
+    "name": "1 G = 1 GiB = 1024**3 bytes",
+    "same_unit_as": "storage_quota_bytes"
+  },
+  "untested": [
+    "WebDAV byte download for \u4ec5\u67e5\u770b",
+    "WOPI byte download for \u4ec5\u67e5\u770b",
+    "share-link redemption",
+    "recycle bin",
+    "operation logs"
+  ]
+}
