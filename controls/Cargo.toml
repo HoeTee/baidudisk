@@ -5,5 +5,24 @@ edition = "2021"
 publish = false
 
 [dependencies]
+axum = "=0.7.9"
+bytes = "=1.9.0"
 chrono = { version = "0.4.38", default-features = false, features = ["clock", "std"] }
+deadpool-postgres = "=0.14.0"
+futures-util = "=0.3.31"
+http = "=1.2.0"
+http-body = "=1.0.1"
+http-body-util = "=0.1.2"
+hyper = { version = "=1.5.2", features = ["http1", "server"] }
+hyper-util = { version = "=0.1.10", features = ["tokio", "client-legacy", "http1"] }
 image = { version = "=0.24.9", default-features = false, features = ["png", "jpeg", "gif"] }
+rustls = { version = "=0.23.20", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "=2.2.0"
+zeroize = "=1.8.1"
+serde = { version = "=1.0.217", features = ["derive"] }
+serde_json = "=1.0.134"
+tokio = { version = "=1.42.0", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util"] }
+tokio-postgres = { version = "=0.7.13", features = ["with-uuid-1"] }
+tokio-rustls = { version = "=0.26.0", default-features = false, features = ["ring", "tls12"] }
+tower = { version = "=0.5.2", features = ["util"] }
+uuid = { version = "=1.11.0", features = ["serde"] }
