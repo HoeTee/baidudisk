@@ -1,0 +1,728 @@
+{
+  "baseline": "aee0d5134aba6216a232bc492c73ddd7655332bf",
+  "base_url": "http://127.0.0.1:8086",
+  "oxicloud_version": "0.10.1",
+  "accounts": {
+    "owner": "user-a",
+    "other": "user-b"
+  },
+  "uploads": {
+    "png": {
+      "http": 201,
+      "id": "b7ec3a76-84c0-4c0d-9477-367a4c6aaf03",
+      "mime_type": "image/png",
+      "size": 119,
+      "name": "preview-still-9ecf13.png",
+      "sha256": "a6ffd75461cbd18fe2530029e9ef94450348ee62d63ca5f0e6292265dd80411d"
+    },
+    "jpg": {
+      "http": 201,
+      "id": "93cb56cd-2c3a-4c1f-a32b-7dc50c1f7a0e",
+      "mime_type": "image/jpeg",
+      "size": 230,
+      "name": "preview-photo-9ecf13.jpg",
+      "sha256": "1c9bcccba877d335708a1ec60fc61fd8a3c0830e30d35f7b1e6a845c9a8a89c3"
+    },
+    "gif": {
+      "http": 201,
+      "id": "bc844770-5e61-4e1a-a0ab-b416e2d60874",
+      "mime_type": "image/gif",
+      "size": 949,
+      "name": "preview-motion-9ecf13.gif",
+      "sha256": "6b69f80ddb143d3c8b76f16d419111e5d2fac975e4881dd55ae84cef9810406f"
+    },
+    "webp": {
+      "http": 201,
+      "id": "8efee0f0-d4cb-4a09-b499-f5d3f9807192",
+      "mime_type": "image/webp",
+      "size": 78,
+      "name": "preview-frame-9ecf13.webp",
+      "sha256": "1a4dd933b97fce131f928201b76d41a02451674147aa3e3aff6a107f5bcea7ae"
+    },
+    "txt": {
+      "http": 201,
+      "id": "7278ae36-eaa2-46f1-bbcd-3a9724b7d23c",
+      "mime_type": "text/plain",
+      "size": 20,
+      "name": "preview-note-9ecf13.txt",
+      "sha256": "f34f3016610ced4a527d646fc2f7b347756886095a5e1bb809ce66cf1242c89e"
+    },
+    "pdf": {
+      "http": 201,
+      "id": "0a21c38b-a54c-4405-b1d2-4b077f51c1f4",
+      "mime_type": "application/pdf",
+      "size": 277,
+      "name": "preview-sheet-9ecf13.pdf",
+      "sha256": "2c11725bc5e2bf3d815d284be319b87d70c55aa182890daf6e4caa1c07913359"
+    },
+    "mp4": {
+      "http": 201,
+      "id": "9ee5133e-f191-4834-a0e7-85a848169a34",
+      "mime_type": "video/mp4",
+      "size": 277808,
+      "name": "preview-clip-9ecf13.mp4",
+      "sha256": "a7bad5ef6c389bfd1bac3ec7808dd2eac3e145ce2923694a1a72b186e950174d"
+    },
+    "mp3": {
+      "http": 201,
+      "id": "12860f9e-ea18-40c4-8ba1-89a91621925d",
+      "mime_type": "audio/mpeg",
+      "size": 160514,
+      "name": "preview-tone-9ecf13.mp3",
+      "sha256": "2b0bed84b0aa29888e2f0c00d4f9b072eb0e181decdfe6b1cece1e48b82045fa"
+    },
+    "wav": {
+      "http": 201,
+      "id": "fcc34988-e756-402c-b41d-34c38403fe89",
+      "mime_type": "audio/x-wav",
+      "size": 1764078,
+      "name": "preview-tone-9ecf13.wav",
+      "sha256": "7478e2cd9be05b69dbe14f90454cca8e6e222cbce2aaf291eeed91d47ce72243"
+    },
+    "mkv": {
+      "http": 201,
+      "id": "081c2614-f5a0-4b51-8837-fe44328ce151",
+      "mime_type": "video/x-matroska",
+      "size": 2559,
+      "name": "preview-clip-9ecf13.mkv",
+      "sha256": "ad5a7ec63b42c83a6b5267821bcb719e44acec47532bdfb81d23579b9d78cf4a"
+    },
+    "html": {
+      "http": 201,
+      "id": "6b605348-ba9d-482b-b117-93a719a2cbf1",
+      "mime_type": "text/html",
+      "size": 60,
+      "name": "preview-page-9ecf13.html",
+      "sha256": "ea59b2bebc6339e78aa0df2fe2e3930972bb4b1953ad6622b7728168c6e77d9c"
+    }
+  },
+  "permission": {
+    "anonymous_range": {
+      "http": 401,
+      "content_type": "application/json",
+      "json": true,
+      "body_is_file_prefix": false,
+      "byte_length": 117,
+      "ok": true
+    },
+    "other_user_range": {
+      "http": 404,
+      "content_type": "application/json",
+      "json": true,
+      "body_is_file_prefix": false,
+      "byte_length": 178,
+      "ok": true
+    },
+    "owner_range": {
+      "http": 206,
+      "content_type": "video/mp4",
+      "accept_ranges": "bytes",
+      "content_range": "bytes 0-15/277808",
+      "content_disposition": "inline; filename=\"preview-clip-9ecf13.mp4\"; filename*=UTF-8''preview-clip-9ecf13.mp4",
+      "prefix_matches": true,
+      "byte_length": 16,
+      "ok": true
+    },
+    "html_forced_attachment": {
+      "http": 200,
+      "content_disposition": "attachment; filename=\"preview-page-9ecf13.html\"; filename*=UTF-8''preview-page-9ecf13.html",
+      "content_type": "text/html",
+      "ok": true
+    },
+    "cookie_then_logout": {
+      "login_http": 200,
+      "cookie_names": [
+        "oxicloud_access",
+        "oxicloud_csrf",
+        "oxicloud_refresh"
+      ],
+      "stream_http": 206,
+      "stream_content_type": "video/mp4",
+      "stream_prefix_matches": true,
+      "logout_http": 200,
+      "after_logout_http": 401,
+      "after_logout_json": true,
+      "after_logout_prefix_matches": false,
+      "ok": true
+    }
+  },
+  "transcode": {
+    "oxicloud_commit": "bf1b8081289c57c2b9f88eed7c309118efd6c2f5",
+    "video_thumbnails_env": "false",
+    "ffmpeg_version_line": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+    "frame_extractor_scales_to_1024": true,
+    "frame_extractor_path": "third_party/oxicloud/src/infrastructure/services/ffmpeg_video_frame_service.rs",
+    "image_webp_transcode_path": "third_party/oxicloud/src/infrastructure/services/image_transcode_service.rs",
+    "source_hits_for_1080_or_3840": [
+      {
+        "path": "third_party/oxicloud/benches/VIDEO-THUMB.md",
+        "kind": "thumbnail_input_or_extractor"
+      },
+      {
+        "path": "third_party/oxicloud/docs/UIUX-ROADMAP.md",
+        "kind": "admin_layout_width"
+      },
+      {
+        "path": "third_party/oxicloud/examples/bench_video_thumbnails.rs",
+        "kind": "thumbnail_input_or_extractor"
+      }
+    ],
+    "synthetic_one_second_encodes": [
+      {
+        "label": "1080p",
+        "requested": "1920x1080",
+        "ffmpeg_exit": 0,
+        "elapsed_seconds": 0.427,
+        "width": 1920,
+        "height": 1080,
+        "codec": "h264",
+        "bytes": 31716
+      },
+      {
+        "label": "2k",
+        "requested": "2560x1440",
+        "ffmpeg_exit": 0,
+        "elapsed_seconds": 0.622,
+        "width": 2560,
+        "height": 1440,
+        "codec": "h264",
+        "bytes": 43469
+      },
+      {
+        "label": "4k",
+        "requested": "3840x2160",
+        "ffmpeg_exit": 0,
+        "elapsed_seconds": 1.316,
+        "width": 3840,
+        "height": 2160,
+        "codec": "h264",
+        "bytes": 77299
+      }
+    ],
+    "what_the_encode_time_is": "process startup plus one second of testsrc through libx264. It is not a playback ladder, not a concurrent user load, and not a claim about real footage.",
+    "product": "not_supported",
+    "disposition": "pending_user_decision"
+  },
+  "browser": {
+    "runner_exit": 0,
+    "stderr_tail": "",
+    "desktop": [
+      {
+        "name": "preview-still-9ecf13.png",
+        "kind": "image",
+        "image": {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "complete": true
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-photo-9ecf13.jpg",
+        "kind": "image",
+        "image": {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "complete": true
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-motion-9ecf13.gif",
+        "kind": "image",
+        "image": {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "complete": true
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-frame-9ecf13.webp",
+        "kind": "image",
+        "image": {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "complete": true
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-clip-9ecf13.mp4",
+        "kind": "video",
+        "playback": {
+          "rows": [
+            {
+              "playbackRate": 0.75,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/9ee5133e-f191-4834-a0e7-85a848169a34?inline=true&original=true",
+              "videoWidth": 320,
+              "videoHeight": 240,
+              "delta": 1.042751,
+              "wall": 1.5002999999999302,
+              "ratio": 0.6950283276678321,
+              "expected": 0.75,
+              "label": "0.75 倍",
+              "band": [
+                0.45,
+                1.05
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/9ee5133e-f191-4834-a0e7-85a848169a34?inline=true&original=true",
+              "videoWidth": 320,
+              "videoHeight": 240,
+              "delta": 1.4271340000000001,
+              "wall": 1.5000999999999767,
+              "ratio": 0.9513592427171671,
+              "expected": 1,
+              "label": "正常",
+              "band": [
+                0.7,
+                1.35
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1.25,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/9ee5133e-f191-4834-a0e7-85a848169a34?inline=true&original=true",
+              "videoWidth": 320,
+              "videoHeight": 240,
+              "delta": 1.76457,
+              "wall": 1.50020000000007,
+              "ratio": 1.1762231702439125,
+              "expected": 1.25,
+              "label": "1.25 倍",
+              "band": [
+                0.9,
+                1.6
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1.5,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/9ee5133e-f191-4834-a0e7-85a848169a34?inline=true&original=true",
+              "videoWidth": 320,
+              "videoHeight": 240,
+              "delta": 2.1229750000000003,
+              "wall": 1.5005999999999766,
+              "ratio": 1.4147507663601449,
+              "expected": 1.5,
+              "label": "1.5 倍",
+              "band": [
+                1.15,
+                1.9
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 2,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/9ee5133e-f191-4834-a0e7-85a848169a34?inline=true&original=true",
+              "videoWidth": 320,
+              "videoHeight": 240,
+              "delta": 2.841246,
+              "wall": 1.50020000000007,
+              "ratio": 1.893911478469449,
+              "expected": 2,
+              "label": "2 倍",
+              "band": [
+                1.55,
+                2.6
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            }
+          ],
+          "separated": true
+        },
+        "ok": true,
+        "sizeOk": true
+      },
+      {
+        "name": "preview-tone-9ecf13.mp3",
+        "kind": "audio",
+        "playback": {
+          "rows": [
+            {
+              "playbackRate": 0.75,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/12860f9e-ea18-40c4-8ba1-89a91621925d?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 1.043408,
+              "wall": 1.50020000000007,
+              "ratio": 0.6955125983201915,
+              "expected": 0.75,
+              "label": "0.75 倍",
+              "band": [
+                0.45,
+                1.05
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/12860f9e-ea18-40c4-8ba1-89a91621925d?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 1.4216190000000002,
+              "wall": 1.5001999999999533,
+              "ratio": 0.9476196507132678,
+              "expected": 1,
+              "label": "正常",
+              "band": [
+                0.7,
+                1.35
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1.25,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/12860f9e-ea18-40c4-8ba1-89a91621925d?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 1.7571620000000001,
+              "wall": 1.5000999999999767,
+              "ratio": 1.1713632424505216,
+              "expected": 1.25,
+              "label": "1.25 倍",
+              "band": [
+                0.9,
+                1.6
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1.5,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/12860f9e-ea18-40c4-8ba1-89a91621925d?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 2.1152290000000002,
+              "wall": 1.5001999999999533,
+              "ratio": 1.4099646713771938,
+              "expected": 1.5,
+              "label": "1.5 倍",
+              "band": [
+                1.15,
+                1.9
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 2,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/12860f9e-ea18-40c4-8ba1-89a91621925d?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 2.82999,
+              "wall": 1.5000999999999767,
+              "ratio": 1.8865342310512927,
+              "expected": 2,
+              "label": "2 倍",
+              "band": [
+                1.55,
+                2.6
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            }
+          ],
+          "separated": true
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-tone-9ecf13.wav",
+        "kind": "audio",
+        "playback": {
+          "rows": [
+            {
+              "playbackRate": 0.75,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/fcc34988-e756-402c-b41d-34c38403fe89?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 1.051412,
+              "wall": 1.5,
+              "ratio": 0.7009413333333333,
+              "expected": 0.75,
+              "label": "0.75 倍",
+              "band": [
+                0.45,
+                1.05
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/fcc34988-e756-402c-b41d-34c38403fe89?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 1.430363,
+              "wall": 1.5000999999999767,
+              "ratio": 0.9535117658822894,
+              "expected": 1,
+              "label": "正常",
+              "band": [
+                0.7,
+                1.35
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1.25,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/fcc34988-e756-402c-b41d-34c38403fe89?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 1.7675519999999998,
+              "wall": 1.5001999999999533,
+              "ratio": 1.1782109052126748,
+              "expected": 1.25,
+              "label": "1.25 倍",
+              "band": [
+                0.9,
+                1.6
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 1.5,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/fcc34988-e756-402c-b41d-34c38403fe89?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 2.097047,
+              "wall": 1.5000999999999767,
+              "ratio": 1.3979381374575246,
+              "expected": 1.5,
+              "label": "1.5 倍",
+              "band": [
+                1.15,
+                1.9
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            },
+            {
+              "playbackRate": 2,
+              "paused": false,
+              "readyState": 4,
+              "duration": 20,
+              "errorCode": null,
+              "playError": null,
+              "currentSrc": "http://127.0.0.1:8086/api/files/fcc34988-e756-402c-b41d-34c38403fe89?inline=true&original=true",
+              "videoWidth": null,
+              "videoHeight": null,
+              "delta": 2.842968,
+              "wall": 1.50020000000007,
+              "ratio": 1.8950593254231884,
+              "expected": 2,
+              "label": "2 倍",
+              "band": [
+                1.55,
+                2.6
+              ],
+              "ratioOk": true,
+              "rateOk": true,
+              "ok": true
+            }
+          ],
+          "separated": true
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-sheet-9ecf13.pdf",
+        "kind": "pdf",
+        "pdf": {
+          "status": 200,
+          "prefix": "%PDF-"
+        },
+        "ok": true
+      },
+      {
+        "name": "preview-note-9ecf13.txt",
+        "kind": "text",
+        "ok": true
+      },
+      {
+        "name": "preview-clip-9ecf13.mkv",
+        "kind": "unsupported",
+        "ok": true
+      },
+      {
+        "name": "preview-page-9ecf13.html",
+        "kind": "unsupported",
+        "ok": true
+      }
+    ],
+    "narrow": {
+      "file": "preview-clip-9ecf13.mp4",
+      "playbackRate": 1.5,
+      "ok": true
+    },
+    "logout": {
+      "status": 401,
+      "contentType": "application/json",
+      "looksLikeJson": true,
+      "byteLength": 117,
+      "startsWithFtyp": false,
+      "ok": true
+    },
+    "otherUser": {
+      "fileListed": 0,
+      "fetch": {
+        "status": 404,
+        "contentType": "application/json",
+        "looksLikeJson": true,
+        "startsWithFtyp": false
+      },
+      "ok": true
+    },
+    "anonymous": {
+      "loginVisible": 1,
+      "fetch": {
+        "status": 401,
+        "contentType": "application/json",
+        "looksLikeJson": true
+      },
+      "ok": true
+    },
+    "crashed": null
+  },
+  "speed_bands": {
+    "0.75": [
+      0.45,
+      1.05
+    ],
+    "1": [
+      0.7,
+      1.35
+    ],
+    "1.25": [
+      0.9,
+      1.6
+    ],
+    "1.5": [
+      1.15,
+      1.9
+    ],
+    "2": [
+      1.55,
+      2.6
+    ]
+  },
+  "format_choice": {
+    "opened": [
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/webp",
+      "application/pdf",
+      "text/plain",
+      "video/mp4",
+      "audio/mpeg",
+      "audio/wav"
+    ],
+    "not_opened_in_this_change": [
+      "text/html",
+      "video/x-matroska",
+      "office documents",
+      "zip",
+      "rar"
+    ],
+    "spec_does_not_list_formats": true
+  }
+}

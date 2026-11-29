@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>baidudisk 网页预览证据</title>
+<style>body{font-family:sans-serif;max-width:960px;margin:32px auto;line-height:1.5}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}code{font-family:monospace}</style>
+</head><body>
+<h1>网页预览与五档倍速</h1>
+<p>基线 <code>aee0d5134aba6216a232bc492c73ddd7655332bf</code>。OxiCloud <code>0.10.1</code>。这页由 <code>scripts/preview_check.py</code> 写出，口令和令牌没有写入。</p>
+<h2>页面上打开了什么</h2>
+<table><tr><th>文件</th><th>种类</th><th>结果</th><th>说明</th></tr>
+<tr><td>preview-still-9ecf13.png</td><td>image</td><td>通过</td><td>32×32</td></tr>
+<tr><td>preview-photo-9ecf13.jpg</td><td>image</td><td>通过</td><td>32×32</td></tr>
+<tr><td>preview-motion-9ecf13.gif</td><td>image</td><td>通过</td><td>32×32</td></tr>
+<tr><td>preview-frame-9ecf13.webp</td><td>image</td><td>通过</td><td>32×32</td></tr>
+<tr><td>preview-clip-9ecf13.mp4</td><td>video</td><td>通过</td><td>0.75 倍=0.75 ratio=0.695, 正常=1 ratio=0.951, 1.25 倍=1.25 ratio=1.176, 1.5 倍=1.5 ratio=1.415, 2 倍=2 ratio=1.894</td></tr>
+<tr><td>preview-tone-9ecf13.mp3</td><td>audio</td><td>通过</td><td>0.75 倍=0.75 ratio=0.696, 正常=1 ratio=0.948, 1.25 倍=1.25 ratio=1.171, 1.5 倍=1.5 ratio=1.41, 2 倍=2 ratio=1.887</td></tr>
+<tr><td>preview-tone-9ecf13.wav</td><td>audio</td><td>通过</td><td>0.75 倍=0.75 ratio=0.701, 正常=1 ratio=0.954, 1.25 倍=1.25 ratio=1.178, 1.5 倍=1.5 ratio=1.398, 2 倍=2 ratio=1.895</td></tr>
+<tr><td>preview-sheet-9ecf13.pdf</td><td>pdf</td><td>通过</td><td>{&#x27;status&#x27;: 200, &#x27;prefix&#x27;: &#x27;%PDF-&#x27;}</td></tr>
+<tr><td>preview-note-9ecf13.txt</td><td>text</td><td>通过</td><td></td></tr>
+<tr><td>preview-clip-9ecf13.mkv</td><td>unsupported</td><td>通过</td><td></td></tr>
+<tr><td>preview-page-9ecf13.html</td><td>unsupported</td><td>通过</td><td></td></tr>
+</table>
+<h2>五档速度的判定带</h2>
+<p>采样前写死的判定：<code>playbackRate</code> 必须等于所选档，媒体不能处于暂停，1.5 秒墙钟内的 <code>currentTime</code> 增量除以墙钟必须落在下表。0.75 倍的上界是 1.05，2 倍的下界是 1.55，两档不相交。相邻档可以相交，所以相邻档靠 <code>playbackRate</code> 区分。另要求 2 倍的比值至少比 0.75 倍高 0.4。这段比值量的是已经缓冲的合成短片在浏览器媒体时钟上的推进，不是网络吞吐。</p>
+<table><tr><th>档</th><th>比值下界</th><th>比值上界</th></tr>
+<tr><td>0.75</td><td>0.45</td><td>1.05</td></tr>
+<tr><td>1</td><td>0.7</td><td>1.35</td></tr>
+<tr><td>1.25</td><td>0.9</td><td>1.6</td></tr>
+<tr><td>1.5</td><td>1.15</td><td>1.9</td></tr>
+<tr><td>2</td><td>1.55</td><td>2.6</td></tr>
+</table>
+<h2>权限</h2><table><tr><th>检查</th><th>结果</th><th>记录</th></tr>
+<tr><td>anonymous_range</td><td>通过</td><td>{&quot;http&quot;: 401, &quot;content_type&quot;: &quot;application/json&quot;, &quot;json&quot;: true, &quot;body_is_file_prefix&quot;: false, &quot;byte_length&quot;: 117, &quot;ok&quot;: true}</td></tr>
+<tr><td>other_user_range</td><td>通过</td><td>{&quot;http&quot;: 404, &quot;content_type&quot;: &quot;application/json&quot;, &quot;json&quot;: true, &quot;body_is_file_prefix&quot;: false, &quot;byte_length&quot;: 178, &quot;ok&quot;: true}</td></tr>
+<tr><td>owner_range</td><td>通过</td><td>{&quot;http&quot;: 206, &quot;content_type&quot;: &quot;video/mp4&quot;, &quot;accept_ranges&quot;: &quot;bytes&quot;, &quot;content_range&quot;: &quot;bytes 0-15/277808&quot;, &quot;content_disposition&quot;: &quot;inline; filename=\&quot;preview-clip-9ecf13.mp4\&quot;; filename*=UTF-8&#x27;&#x27;preview-clip-9ecf13.mp4&quot;, &quot;prefix_matches&quot;: true, &quot;byte_length&quot;: 16, &quot;ok&quot;: true}</td></tr>
+<tr><td>html_forced_attachment</td><td>通过</td><td>{&quot;http&quot;: 200, &quot;content_disposition&quot;: &quot;attachment; filename=\&quot;preview-page-9ecf13.html\&quot;; filename*=UTF-8&#x27;&#x27;preview-page-9ecf13.html&quot;, &quot;content_type&quot;: &quot;text/html&quot;, &quot;ok&quot;: true}</td></tr>
+<tr><td>cookie_then_logout</td><td>通过</td><td>{&quot;login_http&quot;: 200, &quot;cookie_names&quot;: [&quot;oxicloud_access&quot;, &quot;oxicloud_csrf&quot;, &quot;oxicloud_refresh&quot;], &quot;stream_http&quot;: 206, &quot;stream_content_type&quot;: &quot;video/mp4&quot;, &quot;stream_prefix_matches&quot;: true, &quot;logout_http&quot;: 200, &quot;after_logout_http&quot;: 401, &quot;after_logout_json&quot;: true, &quot;after_logout_prefix_matches&quot;: false, &quot;ok&quot;: true}</td></tr>
+</table>
+<h2>1080P、2K、4K 转码</h2>
+<p>产品结论：<strong>不支持</strong>。处置：<strong>待用户决定</strong>。这不是一期已通过的能力，也不能从下面的合成片编码推出已支持。</p>
+<p>运行环境把视频缩略图开关设为 <code>false</code>。OxiCloud 的 ffmpeg 只抽一帧，并把这一帧缩进 1024 像素以内：<code>True</code>。仓库里出现 1080、2560 或 3840 的文件有 3 个，分类见 JSON。没有播放用的分辨率接口。</p>
+<table><tr><th>合成片</th><th>请求尺寸</th><th>探测到的尺寸</th><th>退出码</th><th>秒</th></tr>
+<tr><td>1080p</td><td>1920x1080</td><td>1920×1080</td><td>0</td><td>0.427</td></tr>
+<tr><td>2k</td><td>2560x1440</td><td>2560×1440</td><td>0</td><td>0.622</td></tr>
+<tr><td>4k</td><td>3840x2160</td><td>3840×2160</td><td>0</td><td>1.316</td></tr>
+</table>
+<p>下表是本机 ffmpeg 对 1 秒测试画面的编码。耗时含进程启动。它不是播放阶梯，不是并发负载，也不能外推到真实片源。</p>
+<h2>这次页面选择的范围</h2>
+<p>SPEC 没有列出必须预览的格式。下表是这次页面实现并在本机测到的范围，不是 SPEC 已经裁定的清单。在线办公、在线解压、企业分享看板不在这次改动里。</p>
+<p>直接打开：PNG、JPEG、GIF、WebP、PDF、纯文本、MP4（H.264/AAC）、MP3、WAV。不直接打开：HTML、MKV，以及办公文档和压缩包。</p>
+</body></html>

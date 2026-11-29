@@ -23,6 +23,7 @@ import {
   type DiskFile,
 } from '../session'
 import ArchivePanel from './archive-panel'
+import PreviewPane from './preview-pane'
 
 export default function DetailPage({
   token,
@@ -39,6 +40,7 @@ export default function DetailPage({
   const [error, setError] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [archive, setArchive] = useState<DiskFile | null>(null)
+  const [preview, setPreview] = useState<DiskFile | null>(null)
 
   const load = useCallback(async () => {
     const me = await currentUsername(token)
@@ -128,6 +130,7 @@ export default function DetailPage({
   )
 
   return (
+    <>
     <Layout
       height="fill"
       contentWidth={1000}
@@ -174,6 +177,7 @@ export default function DetailPage({
                         {isArchiveName(file.name) ? (
                           <Button label="查看内容" size="sm" onClick={() => setArchive(file)} />
                         ) : null}
+                        <Button label="预览" size="sm" data-preview-file={file.name} onClick={() => setPreview(file)} />
                         <Button label="下载" size="sm" onClick={() => void download(file)} />
                       </HStack>
                     }
@@ -193,5 +197,7 @@ export default function DetailPage({
         )
       }
     />
+    {preview ? <PreviewPane token={token} file={preview} onClose={() => setPreview(null)} /> : null}
+    </>
   )
 }
