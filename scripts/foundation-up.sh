@@ -208,6 +208,17 @@ OXICLOUD_STORAGE_s3_test_S3_ACCESS_KEY={vals['MINIO_ACCESS_KEY']}
 OXICLOUD_STORAGE_s3_test_S3_SECRET_KEY={vals['MINIO_SECRET_KEY']}
 OXICLOUD_STORAGE_s3_test_S3_FORCE_PATH_STYLE=true
 """
+office = root / ".foundation" / "office.env"
+if office.is_file():
+    extra = []
+    for line in office.read_text().splitlines():
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key and key.replace("_", "").isalnum():
+            extra.append(f"{key}={value}")
+    if extra:
+        text += "".join(f"{line}\n" for line in extra)
 dest.write_text(text)
 dest.chmod(0o600)
 print("oxicloud env written")
