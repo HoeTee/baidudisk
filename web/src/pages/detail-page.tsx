@@ -19,7 +19,8 @@ import {AspectRatio} from '@astryxdesign/core/AspectRatio'
 import {browseKindForCategory, browseKindLabel, type BrowseKind, type DiskFile} from '../browse'
 import {officeExtension, wopiHostPageUrl, type OfficeSession} from '../office'
 import {
-  currentUsername,
+  currentAccount,
+  denialMessage,
   downloadFile,
   fetchEditorUrl,
   filesByKind,
@@ -32,6 +33,7 @@ import {
 import ArchivePanel from './archive-panel'
 import PreviewPane from './preview-pane'
 import SectionTabs, {type Section} from './section-tabs'
+import TransferControls from './transfer-controls'
 
 const FILE_PANEL_ID = 'file-kind-panel'
 const LIST_ERROR = '读取文件列表失败。'
@@ -71,12 +73,16 @@ type OpenArchive = {
 
 function FileRow({
   file,
+  isSelected,
+  onSelect,
   onDownload,
   onEdit,
   onPreview,
   onArchive,
 }: {
   file: DiskFile
+  isSelected: boolean
+  onSelect: () => void
   onDownload: (file: DiskFile) => void
   onEdit: (file: DiskFile) => void
   onPreview: (file: DiskFile) => void
@@ -86,6 +92,8 @@ function FileRow({
     <ListItem
       label={file.name}
       description={`${file.size} 字节，${browseKindLabel(browseKindForCategory(file.category))}`}
+      isSelected={isSelected}
+      onClick={onSelect}
       endContent={
         <HStack gap={2}>
           {isArchiveName(file.name) ? (
@@ -165,11 +173,13 @@ export default function DetailPage({
 }) {
   const isNarrow = useMediaQuery('(max-width: 1024px)', true)
   const [username, setUsername] = useState('')
+  const [role, setRole] = useState('')
   const [folderId, setFolderId] = useState<string | null>(null)
   const [kind, setKind] = useState<BrowseKind>('all')
   const [files, setFiles] = useState<DiskFile[]>([])
   const [shared, setShared] = useState<SharedSection[]>([])
   const [office, setOffice] = useState<OfficeSession>({phase: 'closed'})
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null)
   const [selected, setSelected] = useState<File | File[] | null>(null)
   const [error, setError] = useState('')
   const [isUploading, setIsUploading] = useState(false)
@@ -236,13 +246,18 @@ export default function DetailPage({
   useEffect(() => {
     let active = true
     const readAccount = async () => {
-      const me = await currentUsername(token)
+      const me = await currentAccount(token)
       if (!active) return
       if (me.status === 401) {
         onLogout()
         return
       }
-      setUsername(me.username ?? '')
+      if (!me.body) {
+        setError('没有读到当前账号。')
+        return
+      }
+      setUsername(me.body.username)
+      setRole(me.body.role)
       const folder = await personalFolder(token)
       if (!active) return
       if (folder.status === 401) {
@@ -318,7 +333,11 @@ export default function DetailPage({
     setError('')
     const result = await downloadFile(token, file)
     if (!result.ok) {
-      setError('下载被拒绝，响应不是文件内容。')
+      setError(
+        result.reason
+          ? denialMessage(result.reason)
+          : '下载被拒绝，响应不是文件内容。',
+      )
     }
   }
 
@@ -384,12 +403,15 @@ export default function DetailPage({
   )
 
   const emptyCopy = kind === 'all' ? '这个文件夹还没有文件。' : '这里还没有这一类文件。'
+  const canControl = role === 'owner' || role === 'admin'
 
   const fileRows = (rows: DiskFile[], parentFolderId: string) =>
     rows.map((file) => (
       <FileRow
         key={file.id}
         file={file}
+        isSelected={file.id === selectedFileId}
+        onSelect={() => setSelectedFileId(file.id)}
         onDownload={(item) => void download(item)}
         onEdit={(item) => void openOffice(item)}
         onPreview={setPreview}
@@ -476,6 +498,21 @@ export default function DetailPage({
                       )}
                     </VStack>
                   ))}
+                  {canControl ? (
+                    <TransferControls
+                      token={token}
+                      fileId={selectedFileId}
+                      fileName={
+                        files.find((file) => file.id === selectedFileId)?.name ??
+                        shared
+                          .flatMap((item) => item.files)
+                          .find((file) => file.id === selectedFileId)?.name ??
+                        null
+                      }
+                      onLogout={onLogout}
+                      onError={setError}
+                    />
+                  ) : null}
                   {isNarrow ? uploadPanel : null}
                 </VStack>
               )}

@@ -35,18 +35,108 @@ export async function login(username: string, password: string) {
   return {status: response.status, accessToken: body.access_token ?? null}
 }
 
-export async function currentUsername(token: string) {
-  const response = await send('/api/auth/me', token)
-  if (response.status === 401) {
-    return {status: response.status, username: null}
-  }
-  const body = (await response.json()) as {
-    full?: {user?: {username?: string}}
-  }
-  return {
-    status: response.status,
-    username: body.full?.user?.username ?? null,
-  }
+const DENIAL_TEXT: Record<string, string> = {
+  org_downloads_disabled: '组织已关闭下载',
+  user_downloads_disabled: '该用户的下载已关闭',
+  file_downloads_disabled: '该文件不允许下载',
+  download_limit_reached: '已达到下载次数上限',
+}
+
+export function denialMessage(reason: string) {
+  const text = DENIAL_TEXT[reason]
+  return text ? `${text}（${reason}）` : reason
+}
+
+export type ControlsPolicy = {
+  watermark_enabled: boolean
+  downloads_enabled: boolean
+  download_allowed: boolean
+}
+
+export type FileControl = {
+  download_allowed: boolean
+  max_downloads_per_user: number | null
+  downloads_used: number
+}
+
+export async function getControlsPolicy(token: string) {
+  const response = await send('/api/controls/policy', token)
+  const result = await readJson<{
+    watermark_enabled?: boolean
+    downloads_enabled?: boolean
+    download_allowed?: boolean
+  }>(response)
+  const body = result.body
+  const policy =
+    response.ok && body
+      ? {
+          watermark_enabled: body.watermark_enabled === true,
+          downloads_enabled: body.downloads_enabled === true,
+          download_allowed: body.download_allowed !== false,
+        }
+      : null
+  return {status: response.status, policy}
+}
+
+export async function putControlsPolicy(
+  token: string,
+  policy: {watermark_enabled: boolean; downloads_enabled: boolean},
+) {
+  const response = await send('/api/controls/policy', token, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(policy),
+  })
+  return {status: response.status}
+}
+
+export async function putUserDownload(token: string, userId: string, downloadAllowed: boolean) {
+  const response = await send(`/api/controls/users/${encodeURIComponent(userId)}`, token, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({download_allowed: downloadAllowed}),
+  })
+  return {status: response.status}
+}
+
+export async function deleteUserDownload(token: string, userId: string) {
+  const response = await send(`/api/controls/users/${encodeURIComponent(userId)}`, token, {
+    method: 'DELETE',
+  })
+  return {status: response.status}
+}
+
+export async function getFileControl(token: string, fileId: string) {
+  const response = await send(`/api/controls/files/${encodeURIComponent(fileId)}`, token)
+  const result = await readJson<{
+    download_allowed?: boolean
+    max_downloads_per_user?: number | null
+    downloads_used?: number
+  }>(response)
+  const body = result.body
+  const rule =
+    response.ok && body
+      ? {
+          download_allowed: body.download_allowed !== false,
+          max_downloads_per_user:
+            typeof body.max_downloads_per_user === 'number' ? body.max_downloads_per_user : null,
+          downloads_used: typeof body.downloads_used === 'number' ? body.downloads_used : 0,
+        }
+      : null
+  return {status: response.status, rule}
+}
+
+export async function putFileControl(
+  token: string,
+  fileId: string,
+  rule: {download_allowed: boolean; max_downloads_per_user: number | null},
+) {
+  const response = await send(`/api/controls/files/${encodeURIComponent(fileId)}`, token, {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(rule),
+  })
+  return {status: response.status}
 }
 
 export async function personalFolder(token: string) {
@@ -261,7 +351,9 @@ export async function downloadFile(token: string, file: DiskFile) {
   const response = await send(`/api/files/${file.id}`, token)
   const contentType = response.headers.get('content-type') ?? ''
   if (!response.ok || contentType.includes('application/json')) {
-    return {ok: false as const, status: response.status}
+    const result = await readJson<{reason?: string}>(response)
+    const reason = typeof result.body?.reason === 'string' ? result.body.reason : null
+    return {ok: false as const, status: response.status, reason}
   }
   const blob = await response.blob()
   const url = URL.createObjectURL(blob)
