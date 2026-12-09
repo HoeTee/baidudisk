@@ -1,0 +1,133 @@
+services:
+  postgres:
+    image: postgres:18.2-alpine3.23
+    restart: always
+    environment:
+      # Credentials parameterized via .env so operators can bake stronger
+      # ones in on FRESH installs without editing the compose file. The
+      # defaults match the historical hardcoded values.
+      #
+      # Production hardening — set these in `.env` BEFORE the first
+      # `docker compose up`:
+      #     POSTGRES_PASSWORD=$(openssl rand -base64 24)
+      #
+      # Changing POSTGRES_USER / POSTGRES_DB on an existing volume won't
+      # take effect (Postgres image behaviour); it's a role rename
+      # requiring a dump → wipe → restore cycle.
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-oxicloud}
+    # No `ports:` mapping. The `oxicloud` service reaches `postgres` over
+    # the internal `oxicloud` bridge network by hostname, which is enough
+    # for every production use case; mapping 5432 to the host binds on
+    # 0.0.0.0 and makes a weak default password externally reachable.
+    # Dev / debugging access belongs in a per-operator
+    # `docker-compose.override.yml` binding to 127.0.0.1 explicitly.
+    networks:
+      - oxicloud
+    volumes:
+      # Own volume, separate from the legacy Rust deployment's `pg_data`. The Go
+      # server keeps its own schema and must never be pointed at the Rust
+      # database; the Rust volumes stay untouched until the R4 migration.
+      - pg_data_go:/var/lib/postgresql/
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  oxicloud:
+    # Built from the Go Dockerfile. `image:` names the result so a later
+    # `docker compose up` reuses it instead of pulling the published image.
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Build identity. The Go server refuses to start without a version and
+        # a 40-hex source SHA, so compose stops here rather than starting a
+        # container that crash-loops:
+        #
+        #   SOURCE_SHA=$(git rev-parse HEAD) \
+        #   OXICLOUD_VERSION=$(git describe --tags --always) \
+        #   OXICLOUD_JWT_SECRET=$(openssl rand -hex 32) \
+        #   docker compose up -d --build
+        OXICLOUD_VERSION: ${OXICLOUD_VERSION:-dev}
+        SOURCE_SHA: ${SOURCE_SHA:?set SOURCE_SHA to git rev-parse HEAD (40 hex characters) before building}
+    image: oxicloud-go:local
+    restart: always
+    environment:
+      # Listen on every interface inside the container; the host side is the
+      # `ports:` mapping below. The Go server binds 127.0.0.1 by default, which
+      # a published container port cannot reach.
+      OXICLOUD_SERVER_HOST: 0.0.0.0
+      OXICLOUD_SERVER_PORT: "8086"
+      # Optional, and https only: the server refuses any other scheme. Public
+      # sharing (OXICLOUD_ENABLE_FILE_SHARING=true) refuses to start on a
+      # non-loopback bind without it. Leave unset for an API-only or
+      # reverse-proxied deployment; set https://cloud.example.com for a public
+      # one.
+      OXICLOUD_PUBLIC_ORIGIN: ${OXICLOUD_PUBLIC_ORIGIN:-}
+      # Optional feature switches for a local full-feature stack. Each defaults
+      # to false so a bare `docker compose up` stays minimal; set them in .env
+      # to turn a feature on. OXICLOUD_ALLOW_INSECURE_SHARING only lifts the
+      # https-origin requirement above for this 0.0.0.0 bind (development
+      # only); it never turns sharing on by itself.
+      OXICLOUD_ENABLE_FILE_SHARING: ${OXICLOUD_ENABLE_FILE_SHARING:-false}
+      OXICLOUD_ALLOW_INSECURE_SHARING: ${OXICLOUD_ALLOW_INSECURE_SHARING:-false}
+      OXICLOUD_ENABLE_PHOTOS: ${OXICLOUD_ENABLE_PHOTOS:-false}
+      OXICLOUD_ENABLE_MUSIC: ${OXICLOUD_ENABLE_MUSIC:-false}
+      OXICLOUD_ENABLE_CONTENT_SEARCH: ${OXICLOUD_ENABLE_CONTENT_SEARCH:-false}
+      # Derived from the same POSTGRES_* variables that configure the database
+      # service, so the two can never disagree.
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres/${POSTGRES_DB:-oxicloud}
+      # Required. The server has no default secret on purpose.
+      OXICLOUD_JWT_SECRET: ${OXICLOUD_JWT_SECRET:?set OXICLOUD_JWT_SECRET in .env (openssl rand -hex 32)}
+      # Prometheus /metrics listener — OFF unless OXICLOUD_METRICS_ADDRESS is set
+      # in .env. It is a SEPARATE listener: the public app port never serves
+      # /metrics. Compose publishes container port 9090 on the host loopback
+      # only, so set the address to 0.0.0.0:9090 to enable it.
+      OXICLOUD_METRICS_ADDRESS: ${OXICLOUD_METRICS_ADDRESS:-}
+      # Storage layout the image bakes in (Dockerfile). Restated here because
+      # entries in an optional .env would otherwise override the image defaults
+      # and point the server away from its volumes.
+      OXICLOUD_STORAGE_PATH: /var/lib/oxicloud/objects
+      OXICLOUD_STAGING_PATH: /var/lib/oxicloud/staging
+      OXICLOUD_ARCHIVE_PATH: /var/lib/oxicloud/archives
+      OXICLOUD_STATIC_PATH: /app/static
+    ports:
+      - "${OXICLOUD_HTTP_PORT:-8086}:8086"
+      # Live only while OXICLOUD_METRICS_ADDRESS is set; loopback-only.
+      - "127.0.0.1:${OXICLOUD_METRICS_PORT:-19090}:9090"
+    networks:
+      - oxicloud
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Optional. Feature flags and other overrides go here; the `environment:`
+    # block above always wins for the same variable.
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # Three sibling mounts, never nested in one another: the server requires
+      # the object, staging and archive directories to be disjoint. Each is its
+      # own volume, separate from the legacy Rust `storage_data`.
+      - storage_objects:/var/lib/oxicloud/objects
+      - storage_staging:/var/lib/oxicloud/staging
+      - storage_archives:/var/lib/oxicloud/archives
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+networks:
+  oxicloud:
+    driver: bridge
+
+volumes:
+  pg_data_go:
+  storage_objects:
+  storage_staging:
+  storage_archives:

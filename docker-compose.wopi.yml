@@ -1,0 +1,98 @@
+# WOPI editor (Collabora) for the Go server.
+#
+#   SOURCE_SHA=$(git rev-parse HEAD) OXICLOUD_JWT_SECRET=$(openssl rand -hex 32) \
+#   docker compose -f docker-compose.yml -f docker-compose.wopi.yml up -d --build
+#
+# The Go server accepts WOPI origins only on a loopback IP
+# (internal/wopi/discovery.go), so the editor cannot join the bridge network
+# like every other service: it has to share a network namespace with the
+# server. Inside that namespace the server reaches the editor on 127.0.0.1 and
+# the editor reaches the server's /wopi/* routes on 127.0.0.1:8086.
+#
+# The namespace gets a dedicated owner because a container that joins another
+# one's namespace (`network_mode: service:`) is left in the stale namespace
+# whenever that other container restarts — and the server restarts whenever its
+# configuration or image changes. So `wopi-network` owns the namespace and the
+# published ports, and the server and the editor both join it:
+#
+#   wopi-network   bridge network; publishes 8086, 9090 and the editor port
+#     ├── collabora   joins it; must be healthy before the server starts
+#     └── oxicloud    joins it
+#
+# The order matters: the server runs WOPI discovery at boot and exits if the
+# editor is not listening, so it only starts once Collabora answers.
+#
+# `!reset` / `!override` need Docker Compose v2.24 or newer. A service cannot
+# carry ports or networks of its own once it joins another namespace, so the
+# base file's entries are cleared here and the namespace owner republishes
+# them — keep the two port lists in step.
+#
+# OXICLOUD_WOPI_PORT moves the editor as a whole: Collabora listens on it, the
+# server's editor origin names it and it is published on the same host port.
+# Discovery only advertises actions whose URL host equals the editor origin,
+# and the browser opens the editor at that same origin, so the three cannot
+# differ. Use it when another editor already owns 9980 on the host.
+
+services:
+  wopi-network:
+    image: alpine:3.24.0
+    # A PID 1 that forwards SIGTERM, so `docker compose stop` is immediate.
+    command: ["sh", "-c", "trap : TERM INT; sleep 2147483647 & wait $!"]
+    restart: unless-stopped
+    networks:
+      oxicloud:
+        # The server has no endpoint of its own; keep its hostname resolvable.
+        aliases:
+          - oxicloud
+    ports:
+      - "${OXICLOUD_HTTP_PORT:-8086}:8086"
+      - "127.0.0.1:${OXICLOUD_METRICS_PORT:-19090}:9090"
+      - "127.0.0.1:${OXICLOUD_WOPI_PORT:-9980}:${OXICLOUD_WOPI_PORT:-9980}"
+
+  collabora:
+    image: collabora/code:latest
+    restart: unless-stopped
+    network_mode: "service:wopi-network"
+    cap_add:
+      - MKNOD
+    environment:
+      # The only WOPI host the editor may fetch from: the server's loopback callback.
+      - "aliasgroup1=http://127.0.0.1:8086"
+      # Origin the browser reaches the editor on; it has to equal the server's
+      # editor origin, which discovery advertises. Left empty it is derived
+      # from each request instead.
+      - "server_name=127.0.0.1:${OXICLOUD_WOPI_PORT:-9980}"
+      # The browser opens the editor from OxiCloud's own origin, which differs
+      # from the callback whenever the app port is remapped; name it so the
+      # editor page may be framed there.
+      - "content_security_policy=frame-ancestors http://127.0.0.1:${OXICLOUD_HTTP_PORT:-8086} http://localhost:${OXICLOUD_HTTP_PORT:-8086}"
+      # Dev only: plain HTTP on localhost, no SSL and no SSL termination.
+      - "extra_params=--o:ssl.enable=false --o:ssl.termination=false --o:welcome.enable=false --port=${OXICLOUD_WOPI_PORT:-9980}"
+      # Admin console (optional)
+      - "username=admin"
+      - "password=admin"
+
+  oxicloud:
+    network_mode: "service:wopi-network"
+    networks: !reset
+    ports: !reset
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      collabora:
+        condition: service_healthy
+    environment:
+      # Both origins are required together (cmd/oxicloud/main.go): the editor the
+      # server talks to, and the origin Collabora calls back on.
+      OXICLOUD_WOPI_EDITOR_ORIGIN: http://127.0.0.1:${OXICLOUD_WOPI_PORT:-9980}
+      OXICLOUD_WOPI_CALLBACK_ORIGIN: http://127.0.0.1:8086
+
+  # Uncomment to use OnlyOffice instead of / alongside Collabora. The server
+  # still needs a loopback editor origin, so apply the same network_mode.
+  # onlyoffice:
+  #   image: onlyoffice/documentserver:latest
+  #   restart: unless-stopped
+  #   network_mode: "service:wopi-network"
+  #   environment:
+  #     - "JWT_ENABLED=true"
+  #     - "JWT_SECRET=oxicloud-dev-secret"

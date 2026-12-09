@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shipwright 验收报告 — Plan 007：百度网盘风格 Astryx 前端重构与核心体验交付</title>
+<style>
+  :root {
+    --bg: #f6f8fc;
+    --surface: #ffffff;
+    --surface-soft: #eef5ff;
+    --ink: #172133;
+    --ink-2: #4b5b73;
+    --ink-3: #7d8ca3;
+    --line: #e4ebf5;
+    --blue: #06a7ff;
+    --blue-deep: #007fe3;
+    --green: #16a34a;
+    --green-soft: #e9f9ef;
+    --amber: #d97706;
+    --radius: 16px;
+    --shadow: 0 8px 30px rgba(20, 50, 90, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: radial-gradient(60% 45% at 10% 0%, rgba(6,167,255,0.11), transparent 60%),
+                radial-gradient(50% 45% at 95% 100%, rgba(59,185,255,0.10), transparent 60%),
+                var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 72px; }
+  .hero {
+    background: linear-gradient(135deg, #06a7ff 0%, #2a85ff 100%);
+    color: #fff;
+    border-radius: 22px;
+    padding: 36px 40px;
+    box-shadow: 0 18px 48px rgba(6, 167, 255, 0.26);
+    margin-bottom: 28px;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,0.2); backdrop-filter: blur(8px);
+    padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  }
+  h1 { margin: 14px 0 10px; font-size: 30px; letter-spacing: -0.02em; }
+  .hero p { margin: 0; opacity: 0.94; font-size: 15px; max-width: 820px; }
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px; margin-bottom: 28px;
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px; box-shadow: var(--shadow);
+  }
+  .kpi .label { font-size: 13px; color: var(--ink-3); font-weight: 600; }
+  .kpi .value { font-size: 28px; font-weight: 700; margin: 4px 0; color: var(--ink); }
+  .kpi .sub { font-size: 12.5px; color: var(--ink-2); }
+  .kpi .value.ok { color: var(--green); }
+  .kpi .value.blue { color: var(--blue-deep); }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 28px; box-shadow: var(--shadow); margin-bottom: 22px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  .card h2 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink-3); font-weight: 700; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #f0f4fa; color: #1d3557; padding: 2px 6px; border-radius: 6px; font-size: 12.5px;
+  }
+  .pill {
+    display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--green-soft); color: var(--green); white-space: nowrap;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+  .subbox {
+    background: #f9fbff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+  }
+  .subbox h3 { margin: 0 0 8px; font-size: 15px; color: var(--blue-deep); }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  .footer { text-align: center; color: var(--ink-3); font-size: 13px; margin-top: 32px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <span class="badge">Shipwright Flow · Plan 007 · 全量验收通过</span>
+    <h1>OxiCloud Plan 007 交付验收报告</h1>
+    <p>彻底移除遗留 Rust 源码，基于 <strong>Astryx（React 19 + Vite 6）× Apple Design</strong> 重建百度网盘双栏白蓝风前端（简体中文默认 + 英文双语），交付全局流体「传输列表」、分享页「一键保存到我的网盘」零字节转存、ZIP 只读在线浏览提取，以及本机 Docker <code>http://127.0.0.1:8086</code> 全功能一站式上线。</p>
+  </section>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="label">本地 main 交付基线</div>
+      <div class="value blue">9eb5ec6b</div>
+      <div class="sub">5 个 PR 全部快进合入，0 远端推送</div>
+    </div>
+    <div class="kpi">
+      <div class="label">V2 三浏览器回归</div>
+      <div class="value ok">63 / 63 PASS</div>
+      <div class="sub">Chromium · Firefox · WebKit + web-transfer 全绿</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Go + 前端自动化测试</div>
+      <div class="value ok">32 包 · 122 单测</div>
+      <div class="sub">PG 18.2 集成测试 + Vitest 17/17 文件全通过</div>
+    </div>
+    <div class="kpi">
+      <div class="label">本机 8086 线上版本</div>
+      <div class="value blue">go-007-9eb5ec6b</div>
+      <div class="sub">WOPI + 分享/收集箱 + 转存 + ZIP + 媒体 + /metrics</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="dot"></span>5 个 PR 独立隔离交付与验收账本</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>PR</th>
+          <th>核心交付</th>
+          <th>本地 main 提交</th>
+          <th>独立验收与门禁</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>PR-1</strong><br/>Rust 清理</td>
+          <td>彻底移除遗留 Rust 源码（<code>src/</code>、<code>Cargo.*</code>、<code>migrations/</code>、<code>Dockerfile.rust</code>、Hurl 套件等 938 文件 / <code>-392,523</code> 行），仓库成为纯 Go 1.26 + 前端架构。</td>
+          <td><code>ddfa5959</code></td>
+          <td><code>check_scope</code> 0 越界；<code>go vet</code> + 30 Go 包 PG 18.2 全绿；<code>docker build</code> exit 0；工作树自动移除。</td>
+          <td><span class="pill">已合入</span></td>
+        </tr>
+        <tr>
+          <td><strong>PR-2</strong><br/>百度网盘前端</td>
+          <td>使用 <code>@astryxdesign/core</code> + <code>motion</code> + React 19 重建百度网盘双栏白蓝风 UI，精简为中英双语（默认简体中文），完整迁移网盘/预览/协作/共享/管理/收集箱并保留全部 E2E 契约。</td>
+          <td><code>12efb7c6</code></td>
+          <td>9 屏实机审校并修复 5 项高感知缺陷（<code>ui.css</code> 引入、侧栏胶囊叠字、暗色 <code>color-scheme</code>、<code>·</code> 乱码、登录态收集箱 <code>?share=</code>）；Vitest <code>74/74</code>；V2 三浏览器 <code>63/63 PASS</code>。</td>
+          <td><span class="pill">已合入</span></td>
+        </tr>
+        <tr>
+          <td><strong>PR-3</strong><br/>传输列表抽屉</td>
+          <td>全局响应式传输中心（<code>state/uploads.ts</code> + <code>state/transfers.ts</code>）与 420px 右侧毛玻璃弹簧抽屉（正在上传实时速率/暂停续传取消、下载与 ZIP 打包记录、传输完成持久化 + 定位目录 + 清空记录）。</td>
+          <td><code>59a6fe6e</code></td>
+          <td><code>check_scope</code> 全在 <code>frontend/</code>；<code>100/100</code> Vitest；实机截屏验证抽屉、角标与历史保留；工作树自动移除。</td>
+          <td><span class="pill">已合入</span></td>
+        </tr>
+        <tr>
+          <td><strong>PR-4</strong><br/>分享一键转存</td>
+          <td>Go 后端 <code>POST /api/s/{token}/save</code>（会话+CSRF+访客环双重鉴权、C0 锁序原子零字节对象复用、2,000 节点/32 深度上限、配额 507、同名自动重命名、复用 <code>file_copy_receipts</code> 零新 DDL 幂等重放）+ <code>SaveToDriveModal</code> 与 <code>?next=</code> 登录回跳。</td>
+          <td><code>f15b334c</code><br/><code>9eb5ec6b</code></td>
+          <td>PG 18.2 集成测试 + HTTP 单测 + 实机浏览器端到端转存 SHA-256 逐字节一致（<code>dffd6f7a…</code>）；目录选择器仅列文件夹修正；工作树自动移除。</td>
+          <td><span class="pill">已合入</span></td>
+        </tr>
+        <tr>
+          <td><strong>PR-5</strong><br/>ZIP 在线预览与全开关</td>
+          <td>Go 只读 ZIP 中央目录解析（<code>GET /api/files/{id}/archive-entries</code> 与 <code>/content</code>，UTF-8/GBK 中文名、≤10,000 条目、256 MiB 防 Zip Bomb、拦截 <code>../</code> 与软链）+ Astryx <code>ArchivePreviewModal</code> + <code>OXICLOUD_ALLOW_INSECURE_SHARING</code> 与 Compose 5 项功能透传。</td>
+          <td><code>e747a896</code></td>
+          <td>7 项安全/中文 ZIP Go 单测 + 2 项启动开关测试 + 实机中文嵌套 ZIP 单文件提取 SHA-256 一致（<code>376b24d2…</code>）；V2 三浏览器全绿；工作树自动移除。</td>
+          <td><span class="pill">已合入</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2><span class="dot"></span>实机视觉审校拦截并根治的 6 项真实缺陷</h2>
+    <div class="grid-2">
+      <div class="subbox">
+        <h3>PR-2 视觉与交互审校（5 项）</h3>
+        <ul>
+          <li><strong><code>ui.css</code> 漏引入</strong>：补入 <code>main.tsx</code>，文件表行高、悬停快捷操作与居中毛玻璃弹窗全面恢复。</li>
+          <li><strong>次级分类栏胶囊叠字</strong>：改为精确匹配 <code>pathname + ?cat= / ?drive=</code> 并分离 <code>z-index</code>，保证单激活态清晰可读。</li>
+          <li><strong>暗色模式标题对比度</strong>：为 <code>[data-theme="light/dark"]</code> 显式设置 <code>color-scheme</code>，Astryx <code>light-dark()</code> 标题对比度达标。</li>
+          <li><strong>5 处 GBK 乱码 <code>路</code></strong>：统一替换为 UTF-8 <code>·</code>（登录页、管理页、用户组页），全库扫描 0 残留。</li>
+          <li><strong>登录态上传收集箱 404</strong>：<code>putShareUploadPart / completeShareUpload</code> 补传 <code>?share=&lt;linkId&gt;</code>，实机登录态上传返回 <code>已接收：访客投稿.txt</code>。</li>
+        </ul>
+      </div>
+      <div class="subbox">
+        <h3>PR-4 终验视觉审校（1 项）</h3>
+        <ul>
+          <li><strong>目录选择器混入文件条目</strong>：在 <code>SaveToDriveModal.tsx</code> 与 <code>FolderPickerDialog.tsx</code> 中增加 <code>entry.type === 'folder'</code> 过滤，避免文件以文件夹图标出现在目标目录选择列表中（<code>9eb5ec6b</code>）。</li>
+          <li><strong>并发微任务单测稳定性</strong>：<code>transfers.test.ts</code> 等待分片 PUT 入队后再推进进度，消除高负载偶发竞态（<code>80725dcb</code>）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="dot"></span>本机一站式交付服务状态（已健康运行）</h2>
+    <ul>
+      <li><strong>Web 网盘入口</strong>：<code>http://127.0.0.1:8086</code>（容器 <code>oxicloud-go-oxicloud-1</code>，版本 <code>go-007-9eb5ec6b</code>）</li>
+      <li><strong>Collabora WOPI 在线 Office</strong>：<code>http://127.0.0.1:9980</code>（<code>wopi: true</code>，支持 100+ Office 文档格式在线编辑）</li>
+      <li><strong>已开启全套特性开关</strong>：<code>file_sharing</code>（含外链/收集箱/一键转存）、<code>wopi</code>、<code>photos</code>、<code>music</code>、<code>search</code>（含全文搜索）、<code>markdown_collab</code>、<code>file_history</code>、<code>team_drives</code>、<code>trash</code>、<code>resumable-v1</code></li>
+      <li><strong>Prometheus 指标</strong>：<code>http://127.0.0.1:19090/metrics</code>（实测 HTTP 200，2,234 字节）</li>
+      <li><strong>安全与数据隔离</strong>：原 Rust 数据卷 <code>oxicloud_pg_data</code> 与 <code>oxicloud_storage_data</code> 完整保留未触碰；未向远端 <code>origin</code> 执行任何推送；用户独立工作树 <code>spiderfish</code> 完整保留。</li>
+    </ul>
+  </section>
+
+  <div class="footer">
+    Generated by Shipwright Flow on 2026-12-08 · OxiCloud Go 1.26 + Astryx (React 19) × Apple Design
+  </div>
+</div>
+</body>
+</html>

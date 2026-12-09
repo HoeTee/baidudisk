@@ -1,0 +1,289 @@
+name: "Release Binaries (Go: linux, macOS, Windows)"
+
+# Per-run title shown in the Actions tab — makes it obvious at a
+# glance which tag is being packaged and whether a manual run is a
+# dry-run (build archives into workflow artifacts, DON'T attach to
+# any GitHub Release).
+run-name: >-
+  Release Binaries
+  ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '[DRY-RUN]' || '' }}
+  — ${{ github.event.inputs.version || github.ref_name }}
+
+# TRIGGERS — deliberately narrow. This workflow packages the Go server
+# (cmd/oxicloud) for four platforms and attaches the archives to a GitHub
+# Release. Running on every push to main would be gratuitous CI cost + noise —
+# the point is to package releases, not to sanity-check the tip.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Existing tag to package (e.g. v0.9.0). Must exist on origin.'
+        required: true
+      dry_run:
+        description: 'Dry run — build + upload archives as workflow artifacts, skip attaching to a Release. Use to smoke-test workflow edits without publishing.'
+        required: false
+        type: boolean
+        default: false
+
+# Concurrency key includes the tag ref so different tags don't cancel
+# each other; `cancel-in-progress: false` because tag builds are
+# unique + immutable — a superseded release build has nothing to cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  # ── Stage 1: Build the SPA once, share across all platforms ─────────
+  #
+  # The SvelteKit build is arch-independent and the Go server serves it from
+  # disk (OXICLOUD_STATIC_PATH), so one build is shipped inside every archive.
+  frontend-build:
+    name: Build SPA (Vite → static-dist/)
+    # Publish gate — same fork-friendly pattern as docker-publish.yml.
+    # Canonical repo always builds; forks stay quiet unless the fork
+    # owner opts in via `vars.ENABLE_BINARY_RELEASE=true` under Settings
+    # → Secrets and variables → Actions → Variables.
+    if: |
+      github.repository == 'AtalayaLabs/OxiCloud' ||
+      vars.ENABLE_BINARY_RELEASE == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Build the exact tag being packaged. `github.ref` is
+          # refs/tags/vX.Y.Z on push, refs/heads/... on dispatch (we
+          # override via `inputs.version` in that case).
+          ref: ${{ github.event.inputs.version || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.3.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build SPA
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-dist
+          # Repo-root output (SvelteKit adapter-static's `pages:
+          # '../static-dist'`). Downstream jobs restore it to the same
+          # location so the archive layout below is `oxicloud` next to
+          # `static-dist/`, which is where README-install.md points
+          # OXICLOUD_STATIC_PATH.
+          path: static-dist/
+          retention-days: 1
+
+  # ── Stage 2: Cross-compile one binary per target ───────────────────
+  #
+  # 4-way matrix from a single ubuntu runner image. The server builds with
+  # CGO_ENABLED=0 — no cgo in its dependency graph — so every target is a
+  # cross-compile with no C toolchain, SDK or emulator involved: Linux
+  # binaries are static (no musl/glibc split), the macOS binary only needs
+  # libSystem, and the Windows one only needs the system DLLs.
+  #
+  # Build identity is injected through the Go linker (`-X main.version` /
+  # `-X main.sourceSHA`) because the server REFUSES TO START unless version is
+  # non-empty and sourceSHA is exactly 40 lowercase hex characters. The SHA is
+  # read from the checked-out commit rather than github.sha: for an annotated
+  # tag github.sha is the tag object, which would fail that check at boot.
+  binary-build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: frontend-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # `fail-fast: false` — one platform's compile failure shouldn't
+      # cancel the other three. Partial releases are better than none.
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.version || github.ref }}
+
+      # go-version-file reads the `go` directive from go.mod, so the release
+      # toolchain is pinned by the source instead of a second copy here.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: static-dist
+          path: static-dist/
+
+      # Version = tag stripped of leading `v` (workflow_dispatch) or ref_name
+      # stripped (push tag), matching the archive layout (`0.9.2`, not `v0.9.2`).
+      # The SHA is the commit the checkout resolved to, verified to be the
+      # 40-hex lowercase form the binary demands before anything is built.
+      - name: Resolve build identity
+        id: identity
+        run: |
+          set -euo pipefail
+          RAW_REF="${{ github.event.inputs.version || github.ref_name }}"
+          VERSION="${RAW_REF#v}"
+          SOURCE_SHA="$(git rev-parse HEAD^{commit})"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
+          [[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "source SHA '${SOURCE_SHA}' is not 40 lowercase hex characters" >&2
+            exit 1
+          }
+          echo "packaging oxicloud ${VERSION} from ${SOURCE_SHA}"
+
+      - name: Build binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          BINARY="dist/oxicloud"
+          if [ "${GOOS}" = "windows" ]; then BINARY="${BINARY}.exe"; fi
+          mkdir -p dist
+          go build -trimpath -buildvcs=false \
+            -ldflags "-s -w -X main.version=${{ steps.identity.outputs.version }} -X main.sourceSHA=${{ steps.identity.outputs.source_sha }}" \
+            -o "${BINARY}" ./cmd/oxicloud
+          ls -la "${BINARY}"
+
+      # The binary validates its embedded identity before anything else, so a
+      # run with an empty environment must fail on the first missing runtime
+      # variable (DATABASE_URL), never on the linker check. This is the only
+      # target the ubuntu runner executes natively.
+      - name: Verify build identity
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: |
+          set -euo pipefail
+          output="$(env -i ./dist/oxicloud 2>&1)" && status=0 || status=$?
+          echo "${output}"
+          test "${status}" -eq 1
+          grep -q "DATABASE_URL is required" <<< "${output}"
+
+      # Archive layout: oxicloud + static-dist/ + example.env + LICENSE +
+      # install guide, under a per-version-per-target directory so extraction
+      # lands cleanly. Windows gets a .zip (no tar.gz on a default install);
+      # the others get a deterministic tar (owner/group/mtime pinned) so a
+      # re-run produces byte-identical archives.
+      - name: Package archive
+        env:
+          VERSION: ${{ steps.identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          DIST="oxicloud-${VERSION}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          mkdir -p "dist/${DIST}"
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            cp dist/oxicloud.exe "dist/${DIST}/oxicloud.exe"
+          else
+            cp dist/oxicloud "dist/${DIST}/oxicloud"
+          fi
+          rm dist/oxicloud dist/oxicloud.exe 2>/dev/null || true
+          cp -R static-dist "dist/${DIST}/static-dist"
+          cp example.env "dist/${DIST}/example.env"
+          cp LICENSE      "dist/${DIST}/LICENSE"
+          if [ -f docs/install/binary.md ]; then
+            cp docs/install/binary.md "dist/${DIST}/README-install.md"
+          else
+            cat > "dist/${DIST}/README-install.md" <<'MD'
+          # OxiCloud — Installation
+
+          Full documentation: https://github.com/AtalayaLabs/OxiCloud/tree/main/docs
+
+          Quickstart:
+            1. Copy example.env → .env and set, at minimum:
+                 DATABASE_URL             a PostgreSQL 13+ instance
+                                          (with pg_trgm + ltree extensions)
+                 OXICLOUD_JWT_SECRET       openssl rand -hex 32
+                 OXICLOUD_STORAGE_PATH     object store directory
+                 OXICLOUD_STAGING_PATH     upload staging directory (disjoint)
+                 OXICLOUD_STATIC_PATH      the static-dist/ directory next to
+                                          the binary
+            2. Run ./oxicloud (oxicloud.exe on Windows).
+
+          The server refuses to start without any of the variables above.
+          MD
+          fi
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            (cd dist && zip -q -r "${DIST}.zip" "${DIST}")
+            ls -la "dist/${DIST}.zip"
+          else
+            tar --owner=0 --group=0 -czf "dist/${DIST}.tar.gz" -C dist "${DIST}"
+            ls -la "dist/${DIST}.tar.gz"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*.tar.gz
+          retention-days: 1
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*.zip
+          retention-days: 1
+          if-no-files-found: ignore
+
+  # ── Stage 3: Attach all archives + SHA256SUMS to the Release ───────
+  #
+  # `dry_run: true` (workflow_dispatch only) skips this job — the archives
+  # stay as workflow artifacts (accessible from the run page for 1 day) but
+  # nothing lands on any Release.
+  release:
+    name: Attach archives to GitHub Release
+    needs: binary-build
+    if: |
+      needs.binary-build.result == 'success' &&
+      (github.event_name != 'workflow_dispatch' || github.event.inputs.dry_run != 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: dist/
+          merge-multiple: true
+
+      # Sorted output for stable ordering across re-runs — the file doubles as
+      # a manifest an operator can `diff` between two release runs to prove
+      # they're identical, and `sha256sum -c SHA256SUMS` verifies a download.
+      - name: Compute SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum *.tar.gz *.zip | sort > SHA256SUMS
+          cat SHA256SUMS
+
+      # softprops/action-gh-release@v2 semantics:
+      #  - If the Release for this tag EXISTS (created by release.yml
+      #    which runs in parallel on the same tag push), attaches the
+      #    files to it.
+      #  - If it doesn't yet exist (race — release.yml still running),
+      #    creates a bare Release which release.yml then fills in with
+      #    notes when it finishes.
+      - name: Attach to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

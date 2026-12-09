@@ -1,0 +1,331 @@
+/* ------------------------------------------------------ capsule bar */
+.files {
+  position: relative;
+}
+
+.files__capsule {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  margin: -0.25rem -0.5rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 16px;
+}
+
+.capsule-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.capsule-bar__spacer {
+  flex: 1;
+}
+
+.capsule-bar__count {
+  padding: 0 0.5rem;
+  color: var(--oxi-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.capsule-bar__clear {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--oxi-text-secondary);
+}
+
+.capsule-bar__clear:hover {
+  background: var(--oxi-blue-tint);
+  color: var(--oxi-blue);
+}
+
+.capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 34px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--oxi-hairline);
+  border-radius: var(--oxi-radius-pill);
+  background: var(--oxi-workspace);
+  color: var(--oxi-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, box-shadow 160ms ease-out, transform 100ms ease-out;
+}
+
+.capsule:hover {
+  border-color: var(--oxi-blue-mid);
+  color: var(--oxi-blue);
+  box-shadow: 0 4px 14px rgba(20, 50, 90, 0.08);
+}
+
+.capsule:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.capsule--primary {
+  border-color: transparent;
+  background: var(--oxi-gradient);
+  color: var(--oxi-on-accent);
+  box-shadow: 0 6px 16px var(--oxi-glow-blue);
+}
+
+.capsule--primary:hover {
+  color: var(--oxi-on-accent);
+  background: var(--oxi-blue-hover);
+  box-shadow: 0 8px 20px var(--oxi-glow-blue);
+}
+
+.capsule--danger {
+  color: var(--oxi-danger);
+}
+
+.capsule--danger:hover {
+  border-color: var(--oxi-danger);
+  background: var(--oxi-danger-tint);
+  color: var(--oxi-danger);
+}
+
+.capsule--icon {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.capsule__label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.split {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--oxi-radius-pill);
+  overflow: hidden;
+  box-shadow: 0 6px 16px var(--oxi-glow-blue);
+}
+
+.split .capsule {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.split .capsule:first-child {
+  padding-right: 0.75rem;
+  border-top-right-radius: var(--oxi-radius-pill);
+  border-bottom-right-radius: var(--oxi-radius-pill);
+}
+
+.split__chevron {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+  border-left: 1px solid var(--oxi-split-divider);
+}
+
+/* ----------------------------------------------------- search pill */
+.search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 220px;
+  height: 34px;
+  padding: 0 0.625rem;
+  border: 1px solid var(--oxi-hairline);
+  border-radius: var(--oxi-radius-pill);
+  background: var(--oxi-workspace);
+  color: var(--oxi-text-tertiary);
+  transition: border-color 120ms ease-out, box-shadow 160ms ease-out, width 240ms var(--oxi-ease-out);
+}
+
+.search-pill:focus-within {
+  width: 280px;
+  border-color: var(--oxi-blue);
+  box-shadow: 0 0 0 3px var(--oxi-glow-blue);
+}
+
+.search-pill input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--oxi-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  outline: none;
+}
+
+.search-pill input::placeholder {
+  color: var(--oxi-text-tertiary);
+}
+
+.search-pill__clear {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--oxi-hairline);
+  color: var(--oxi-text-secondary);
+}
+
+/* ------------------------------------------------- crumbs + pills */
+.files-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.files-bar__head {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.crumbs__wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--oxi-radius-pill);
+  background: var(--oxi-blue-tint);
+}
+
+.pill {
+  height: 28px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--oxi-radius-pill);
+  background: transparent;
+  color: var(--oxi-text-secondary);
+  font-size: 0.7813rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 160ms ease-out, color 120ms ease-out, box-shadow 160ms ease-out;
+}
+
+.pill:hover {
+  color: var(--oxi-blue);
+}
+
+.pill--active {
+  background: var(--oxi-workspace);
+  color: var(--oxi-blue);
+  box-shadow: 0 1px 3px rgba(20, 50, 90, 0.1);
+}
+
+.files__banner {
+  margin-bottom: 0.75rem;
+}
+
+.menu__check {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--oxi-blue);
+}
+
+.menu__name {
+  display: block;
+  font-weight: 600;
+}
+
+/* -------------------------------------------------------- dropzone */
+.dropzone {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  border-radius: var(--oxi-radius-lg);
+  background: var(--oxi-dropzone-bg);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.dropzone__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2.5rem 3rem;
+  border: 2px dashed var(--oxi-blue-mid);
+  border-radius: 22px;
+  color: var(--oxi-blue);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.dropzone__title {
+  color: var(--oxi-text);
+}
+
+@media (max-width: 1023px) {
+  .capsule__label,
+  .files-bar .crumbs {
+    display: none;
+  }
+
+  .search-pill {
+    width: 160px;
+  }
+
+  .search-pill:focus-within {
+    width: 200px;
+  }
+
+  .files-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 639px) {
+  .capsule {
+    padding: 0 0.625rem;
+  }
+
+  .search-pill {
+    flex: 1;
+    width: auto;
+  }
+
+  .pills {
+    overflow-x: auto;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dropzone {
+    background: var(--oxi-workspace);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -1,0 +1,340 @@
+.public {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 2rem 1rem;
+  box-sizing: border-box;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 50% at 15% 10%, var(--oxi-ambient-blue), transparent 60%),
+    radial-gradient(50% 45% at 90% 90%, var(--oxi-ambient-mid), transparent 60%),
+    var(--oxi-chrome);
+}
+
+.public__ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.public__blob {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.55;
+}
+
+.public__blob--one {
+  top: -160px;
+  left: -120px;
+  background: var(--oxi-blue);
+}
+
+.public__blob--two {
+  right: -140px;
+  bottom: -180px;
+  background: var(--oxi-blue-mid);
+}
+
+.public__lang {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 2;
+}
+
+.public__card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 4rem);
+  padding: 1.75rem;
+  border-radius: 24px;
+  color: var(--oxi-text);
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.public__card--narrow {
+  width: min(400px, 100%);
+  align-items: stretch;
+  text-align: center;
+}
+
+.public__card--narrow .public__title,
+.public__card--narrow .public__subtitle {
+  text-align: center;
+}
+
+.public__card--wide {
+  width: min(880px, 100%);
+}
+
+.public__glyph {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--oxi-gradient);
+  color: var(--oxi-on-accent);
+  box-shadow: 0 8px 20px var(--oxi-glow-blue);
+  margin: 0 auto;
+}
+
+.public__glyph--warn {
+  background: var(--oxi-danger);
+  color: var(--oxi-on-accent);
+  box-shadow: none;
+}
+
+.public__head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.public__head .fti {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--oxi-blue-tint);
+}
+
+.public__heading {
+  min-width: 0;
+  flex: 1;
+}
+
+.public__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public__subtitle {
+  margin: 0;
+}
+
+.public__meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public__file {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.public__media {
+  display: block;
+  width: 100%;
+  max-height: 60dvh;
+  object-fit: contain;
+  border-radius: 14px;
+  background: var(--oxi-viewer-bg);
+}
+
+.public__audio {
+  width: 100%;
+}
+
+.public__frame {
+  width: 100%;
+  height: 60dvh;
+  border: 0;
+  border-radius: 14px;
+  background: var(--oxi-workspace);
+}
+
+.public__fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem;
+  border-radius: 14px;
+  background: var(--oxi-viewer-bg);
+  text-align: center;
+}
+
+.public__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.public__browse {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.public__tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.public__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--oxi-hairline);
+}
+
+.public__brand {
+  font-weight: 700;
+  color: var(--oxi-blue);
+}
+
+/* ------------------------------------------------- save to my drive */
+.public__save {
+  flex: none;
+  border-radius: var(--oxi-radius-pill);
+  font-weight: 600;
+  box-shadow: 0 8px 20px var(--oxi-glow-blue);
+}
+
+.public__banner {
+  align-self: stretch;
+}
+
+.public__goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: var(--oxi-radius-pill);
+  background: var(--oxi-success);
+  color: var(--oxi-on-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter 160ms ease-out;
+}
+
+.public__goto:hover {
+  filter: brightness(1.08);
+}
+
+.public__goto:focus-visible {
+  outline: 2px solid var(--oxi-success);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------- collection box */
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.box__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 2rem 1rem;
+  border: 2px dashed var(--oxi-blue-mid);
+  border-radius: 18px;
+  background: var(--oxi-blue-tint);
+  color: var(--oxi-blue);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out, transform 160ms ease-out;
+}
+
+.box__drop:hover,
+.box__drop--over {
+  border-color: var(--oxi-blue);
+  background: var(--oxi-dropzone-bg);
+  transform: scale(1.01);
+}
+
+.box__drop:focus-visible {
+  outline: 2px solid var(--oxi-blue);
+  outline-offset: 2px;
+}
+
+.box__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.box__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 12px;
+  background: var(--oxi-blue-tint);
+}
+
+.box__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.box__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.box__percent {
+  color: var(--oxi-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.box__received {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--oxi-success);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .public {
+    padding: 1rem 0.75rem;
+    align-items: flex-start;
+  }
+
+  .public__card {
+    padding: 1.25rem;
+  }
+
+  .public__title {
+    white-space: normal;
+  }
+}

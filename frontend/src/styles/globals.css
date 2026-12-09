@@ -1,0 +1,213 @@
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+
+/* ---------------------------------------------------------------------------
+   Baidu Netdisk palette × Apple Design craft.
+   Astryx's neutral theme sets --color-accent to black/white; the brand blue is
+   re-pointed here so Astryx Button/ProgressBar/etc. inherit it. App-specific
+   tokens are prefixed --oxi- to never collide with Astryx or /themes/tokens.css.
+--------------------------------------------------------------------------- */
+:root {
+  color-scheme: light dark;
+
+  --oxi-blue: #06a7ff;
+  --oxi-blue-hover: #0091ff;
+  --oxi-blue-press: #007fe3;
+  --oxi-blue-tint: #eef8ff;
+  --oxi-blue-mid: #3bb9ff;
+  --oxi-gradient: linear-gradient(135deg, #06a7ff 0%, #3bb9ff 100%);
+
+  --oxi-chrome: #f7f9fc;
+  --oxi-hairline: #edf1f7;
+  --oxi-workspace: #ffffff;
+  --oxi-text: #1f2733;
+  --oxi-text-secondary: #5b6b82;
+  --oxi-text-tertiary: #8b99ad;
+
+  --oxi-glass: rgba(255, 255, 255, 0.78);
+  --oxi-glass-strong: rgba(255, 255, 255, 0.88);
+  --oxi-glass-border: rgba(255, 255, 255, 0.65);
+  --oxi-glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 8px 30px rgba(20, 50, 90, 0.08);
+  --oxi-blur: blur(20px) saturate(180%);
+
+  --oxi-category-image: #ff7eb3;
+  --oxi-category-doc: #3b82f6;
+  --oxi-category-video: #a855f7;
+  --oxi-category-audio: #f59e0b;
+  --oxi-category-other: #10b981;
+
+  --oxi-on-accent: #ffffff;
+  --oxi-danger: #e5484d;
+  --oxi-danger-tint: rgba(229, 72, 77, 0.08);
+  --oxi-badge: #ff5e3a;
+  --oxi-overlay: rgba(15, 30, 60, 0.35);
+  --oxi-scrim: rgba(15, 30, 60, 0.16);
+  --oxi-shadow-float: 0 20px 60px rgba(10, 30, 60, 0.22);
+  --oxi-glow-blue: rgba(6, 167, 255, 0.35);
+  --oxi-ambient-blue: rgba(6, 167, 255, 0.1);
+  --oxi-ambient-mid: rgba(59, 185, 255, 0.12);
+  --oxi-shadow-workspace: 0 1px 2px rgba(20, 50, 90, 0.04);
+
+  /* Baidu file-type palette: folder gold-amber, image blue-violet, doc royal blue, video coral, audio emerald, archive amber. */
+  --oxi-file-folder: #f0a52a;
+  --oxi-file-image: #6f6cf0;
+  --oxi-file-doc: #2f6bff;
+  --oxi-file-sheet: #1f9d6a;
+  --oxi-file-slide: #e8603c;
+  --oxi-file-pdf: #e5484d;
+  --oxi-file-text: #6b7a90;
+  --oxi-file-video: #ff6b5e;
+  --oxi-file-audio: #22b573;
+  --oxi-file-archive: #d9972e;
+  --oxi-file-other: #8b99ad;
+
+  --oxi-checkbox-border: #c4cdd9;
+  --oxi-input-border: #d7dee8;
+  --oxi-viewer-bg: #f3f6fa;
+  --oxi-success: #1f9d6a;
+  --oxi-split-divider: rgba(255, 255, 255, 0.35);
+  --oxi-dropzone-bg: rgba(238, 248, 255, 0.72);
+
+  --oxi-rail-primary: 68px;
+  --oxi-rail-secondary: 204px;
+  --oxi-radius-pill: 999px;
+  --oxi-radius-sm: 8px;
+  --oxi-radius-md: 12px;
+  --oxi-radius-lg: 18px;
+  --oxi-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --oxi-font: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Segoe UI", Roboto, "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+
+  --color-accent: var(--oxi-blue);
+  --color-on-accent: #ffffff;
+  --font-family-body: var(--oxi-font);
+  --font-family-heading: var(--oxi-font);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --oxi-blue-tint: rgba(6, 167, 255, 0.16);
+  --oxi-chrome: #141a22;
+  --oxi-hairline: #232c38;
+  --oxi-workspace: #1a212b;
+  --oxi-text: #e8eef6;
+  --oxi-text-secondary: #a4b2c5;
+  --oxi-text-tertiary: #6f7f95;
+  --oxi-glass: rgba(26, 33, 43, 0.72);
+  --oxi-glass-strong: rgba(26, 33, 43, 0.9);
+  --oxi-glass-border: rgba(255, 255, 255, 0.08);
+  --oxi-glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 8px 30px rgba(0, 0, 0, 0.35);
+  --oxi-checkbox-border: #4a5566;
+  --oxi-input-border: #3a4554;
+  --oxi-viewer-bg: #11161d;
+  --oxi-file-text: #9aa8bb;
+  --oxi-file-other: #6f7f95;
+  --oxi-dropzone-bg: rgba(6, 167, 255, 0.18);
+  --oxi-scrim: rgba(0, 0, 0, 0.42);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--oxi-font);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--oxi-text);
+  background: var(--oxi-chrome);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  letter-spacing: -0.02em;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--oxi-blue);
+  outline-offset: 2px;
+}
+
+/* Apple: instant pointer-down acknowledgement. */
+.pressable {
+  transition: transform 100ms ease-out, background-color 120ms ease-out, color 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.pressable:active {
+  transform: scale(0.97);
+}
+
+/* Apple: translucent floating glass chrome. */
+.glass {
+  background: var(--oxi-glass);
+  -webkit-backdrop-filter: var(--oxi-blur);
+  backdrop-filter: var(--oxi-blur);
+  border: 1px solid var(--oxi-glass-border);
+  box-shadow: var(--oxi-glass-shadow);
+}
+
+.glass--strong {
+  background: var(--oxi-glass-strong);
+}
+
+/* Screen-reader only helper. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass--strong {
+    background: var(--oxi-workspace);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
